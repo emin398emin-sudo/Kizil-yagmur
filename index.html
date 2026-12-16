@@ -41,7 +41,7 @@
       <h2>Başlatma Hatası</h2>
       <p id="error-message">Oyun yüklenirken bir sorun oluştu.</p>
       <p class="muted small">İpucu: Oyunu doğrudan dosya olarak değil, GitHub Pages (HTTPS) üzerinden ve ilk açılışta aktif internetle açın.</p>
-      <button class="btn primary" onclick="location.reload()">Yeniden Dene</button>
+      <button class="btn primary" onclick="(function(){if('caches' in window){caches.keys().then(function(k){k.forEach(function(n){caches.delete(n);});});}if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister();});});}setTimeout(function(){location.reload();},150);})()">Önbelleği Temizle ve Yenile</button>
     </div>
   </div>
 
@@ -433,6 +433,18 @@
       }
     });
   </script>
-  <script type="module" src="./js/main.js"></script>
+  <script>
+    window.addEventListener('error', function (e) {
+      if (e.target && e.target.tagName === 'SCRIPT' && document.getElementById('loading-screen')?.classList.contains('active')) {
+        window.__showFatalError('Betik dosyası yüklenemedi: ' + (e.target.src || 'main.js'));
+      }
+    }, true);
+    setTimeout(function () {
+      if (!window.__bootStarted && document.getElementById('loading-screen')?.classList.contains('active')) {
+        window.__showFatalError('Oyun başlatma zaman aşımına uğradı. Three.js veya bir modül dosyası yanıt vermiyor; önbelleği temizleyip yeniden dene.');
+      }
+    }, 18000);
+  </script>
+  <script type="module" src="./js/main.js" onerror="window.__showFatalError('js/main.js yüklenemedi. Dosyaların kök dizinde olduğundan emin ol.')"></script>
 </body>
 </html>

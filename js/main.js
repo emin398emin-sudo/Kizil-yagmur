@@ -72,7 +72,7 @@ class Game {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
     } catch {
-      // Sessizce geç
+      // Sessizce gecç
     }
   }
 
@@ -1100,10 +1100,19 @@ class Game {
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+function bootGame() {
+  if (window.__bootStarted) return;
+  window.__bootStarted = true;
   try {
     window.__game = new Game();
   } catch (err) {
-    window.__showFatalError?.(err.message);
+    console.error(err);
+    window.__showFatalError?.((err && err.message) || String(err));
   }
-});
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', bootGame, { once: true });
+} else {
+  bootGame();
+}
