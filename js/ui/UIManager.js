@@ -583,7 +583,7 @@ export class UIManager {
     if (e['act-dash']) e['act-dash'].classList.toggle('pulse-dodge', !!extra.nearbyDodge);
     if (e['act-attack']) e['act-attack'].classList.toggle('finisher-ready', !!extra.nearbyFinisher);
     if (e['act-attack-lbl']) e['act-attack-lbl'].textContent = extra.nearbyFinisher ? 'BİTİR!' : 'SALDIR';
-    if (e['act-attack-sub']) e['act-attack-sub'].textContent = extra.nearbyFinisher ? 'AÇIK' : 'BASILI: AĞIR';
+    if (e['act-attack-sub']) e['act-attack-sub'].textContent = extra.nearbyFinisher ? 'AÇIK' : (!isGhoul && player.equippedQuinque === 'kajiri' ? 'BASILI: YAYLIM' : 'BASILI: AĞIR');
     if (e['act-scan'] && !isGhoul) e['act-scan'].classList.toggle('active-mode', player.scanTimer > 0);
 
     if (this.fxMode) {

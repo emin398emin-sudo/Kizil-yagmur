@@ -191,7 +191,7 @@ export const QUINQUE_MODS = [
 
 export const QUINQUE_MOD_MAP = Object.fromEntries(QUINQUE_MODS.map((m) => [m.id, m]));
 
-// 9 Quinque (5'i çift modlu)
+// 10 Quinque (6'sı çift modlu)
 export const QUINQUES = [
   {
     id: 'demir_dis', name: 'Demir Diş', rc: 'bikaku', dual: false, rarity: 1,
@@ -260,6 +260,15 @@ export const QUINQUES = [
     modes: [
       { id: 'sword', name: 'Kılıç', dmgMult: 1.24, range: 5.2, ranged: false, defBonus: 0.08, speed: 0.30 },
       { id: 'lightning', name: 'Yıldırım', dmgMult: 1.05, range: 22, ranged: true, defBonus: 0.02, speed: 0.34 },
+    ],
+  },
+  {
+    id: 'kajiri', name: 'Kajiri', rc: 'ukaku', dual: true, rarity: 2,
+    cost: { budget: 230, kakuhou: { ukaku: 3 } }, baseDmg: 34, skillName: 'Geri Sekme / Şok Pedi', skillCd: 4.4, color: 0x38e8ff,
+    desc: 'Kolu saran döner matkap biçimli Ukaku Quinque: 3 kümeli parça dalgası, geri sekmeli yaylım ve patlatılabilir Şok Pedi.',
+    modes: [
+      { id: 'barrage', name: 'Yaylım', dmgMult: 0.92, range: 24, ranged: true, defBonus: 0, speed: 0.34 },
+      { id: 'shock', name: 'Şok Pedi', dmgMult: 0.92, range: 24, ranged: true, defBonus: 0, speed: 0.34 },
     ],
   },
 ];

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tg-20bolge-v3.2';
+const CACHE_NAME = 'tg-20bolge-v3.3';
 const LOCAL_ASSETS = [
   './',
   './index.html',

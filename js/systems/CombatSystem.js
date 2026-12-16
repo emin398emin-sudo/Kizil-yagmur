@@ -3,14 +3,20 @@ import { RC_TYPES, getRcMultiplier, BOSS_DEFS } from '../config.js';
 import { getGlowTexture } from '../world/Textures.js';
 
 const POOL_SIZES = {
-  slash: 16,
+  slash: 24,
   ring: 20,
   spark: 96,
-  projectile: 32,
+  projectile: 64,
   decal: 24,
   gasCloud: 4,
   pickup: 24,
+  bolt: 18,
+  afterimage: 12,
+  shockPad: 2,
 };
+
+const _UP = new THREE.Vector3(0, 1, 0);
+const _BOLT_VERTS = 8;
 
 export class CombatSystem {
   constructor(scene, getPlayer, getEnemies, ui, audio, cameraCtrl, onEnemyKilled, collision = null, hooks = {}) {
@@ -30,6 +36,9 @@ export class CombatSystem {
     this.effects = [];
     this.pickups = [];
     this.gasClouds = [];
+    this.shockPads = [];
+    this.queuedBursts = [];
+    this.barrage = null;
     this.softAim = true;
 
     this.comboCount = 0;
@@ -49,6 +58,15 @@ export class CombatSystem {
     this.decalGeo = new THREE.CircleGeometry(0.55, 12);
     this.decalGeo.rotateX(-Math.PI / 2);
     this.gasGeo = new THREE.CylinderGeometry(5.2, 5.2, 2.2, 20, 1, true);
+    this.afterTorsoGeo = new THREE.CylinderGeometry(0.16, 0.24, 1.18, 6);
+    this.afterHeadGeo = new THREE.SphereGeometry(0.16, 6, 5);
+    this.padRingGeo = new THREE.RingGeometry(0.85, 1.15, 22);
+    this.padRingGeo.rotateX(-Math.PI / 2);
+    this.padDiskGeo = new THREE.CircleGeometry(0.72, 16);
+    this.padDiskGeo.rotateX(-Math.PI / 2);
+    this.padBeamGeo = new THREE.CylinderGeometry(0.14, 0.24, 1.65, 10, 1, true);
+    this.padFieldGeo = new THREE.CylinderGeometry(5.0, 5.0, 1.85, 24, 1, true);
+    this._boltGeos = [];
     this.glowTex = getGlowTexture();
 
     this._pools = {
@@ -59,6 +77,9 @@ export class CombatSystem {
       decal: [],
       gasCloud: [],
       pickup: [],
+      bolt: [],
+      afterimage: [],
+      shockPad: [],
     };
     this._poolMats = [];
     this._initPools();
@@ -76,7 +97,7 @@ export class CombatSystem {
       })));
       m.visible = false;
       this.fxGroup.add(m);
-      this._pools.slash.push({ mesh: m, active: false, kind: 'slash', age: 0, life: 0.2, baseScale: 1, radius: 1 });
+      this._pools.slash.push({ mesh: m, active: false, kind: 'slash', age: 0, life: 0.2, baseScale: 1, radius: 1, startOpacity: 0.8 });
     }
     for (let i = 0; i < POOL_SIZES.ring; i++) {
       const m = new THREE.Mesh(this.ringGeo, this._trackMat(new THREE.MeshBasicMaterial({
@@ -101,6 +122,7 @@ export class CombatSystem {
       this._pools.projectile.push({
         mesh: m, active: false, owner: null, dir: new THREE.Vector3(), dmg: 0, color: 0xffffff,
         speed: 24, life: 0, ignoreIds: null, volleyHits: null, isSkill: false,
+        triggersShockPad: false, knockback: 0,
       });
     }
     for (let i = 0; i < POOL_SIZES.decal; i++) {
@@ -132,6 +154,138 @@ export class CombatSystem {
         mesh: m, active: false, kind: 'rc', amount: 0, rcType: null, baseY: 0, age: 0,
       });
     }
+    for (let i = 0; i < POOL_SIZES.bolt; i++) {
+      const geo = new THREE.BufferGeometry();
+      const posArr = new Float32Array(_BOLT_VERTS * 3);
+      const posAttr = new THREE.BufferAttribute(posArr, 3);
+      geo.setAttribute('position', posAttr);
+      this._boltGeos.push(geo);
+      const mat = this._trackMat(new THREE.LineBasicMaterial({
+        color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      const line = new THREE.Line(geo, mat);
+      line.visible = false;
+      line.frustumCulled = false;
+      this.fxGroup.add(line);
+      this._pools.bolt.push({ mesh: line, mat, posAttr, active: false, kind: 'bolt', age: 0, life: 0.16 });
+    }
+    for (let i = 0; i < POOL_SIZES.afterimage; i++) {
+      const mat = this._trackMat(new THREE.MeshBasicMaterial({
+        color: 0x38e8ff, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
+      const grp = new THREE.Group();
+      const tMesh = new THREE.Mesh(this.afterTorsoGeo, mat);
+      tMesh.position.y = 0.92;
+      const hMesh = new THREE.Mesh(this.afterHeadGeo, mat);
+      hMesh.position.y = 1.68;
+      grp.add(tMesh, hMesh);
+      grp.visible = false;
+      this.fxGroup.add(grp);
+      this._pools.afterimage.push({ mesh: grp, mat, active: false, kind: 'afterimage', age: 0, life: 0.24, startOpacity: 0.4, baseScale: 1 });
+    }
+    for (let i = 0; i < POOL_SIZES.shockPad; i++) {
+      const grp = new THREE.Group();
+      const ringMat = this._trackMat(new THREE.MeshBasicMaterial({
+        color: 0x38e8ff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
+      const diskMat = this._trackMat(new THREE.MeshBasicMaterial({
+        color: 0xffe066, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
+      const beamMat = this._trackMat(new THREE.MeshBasicMaterial({
+        color: 0x38e8ff, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
+      const fieldMat = this._trackMat(new THREE.MeshBasicMaterial({
+        color: 0x38e8ff, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
+      const outer = new THREE.Mesh(this.padRingGeo, ringMat);
+      outer.position.y = 0.08;
+      const disk = new THREE.Mesh(this.padDiskGeo, diskMat);
+      disk.position.y = 0.06;
+      const beacon = new THREE.Mesh(this.padBeamGeo, beamMat);
+      beacon.position.y = 0.88;
+      const field = new THREE.Mesh(this.padFieldGeo, fieldMat);
+      field.position.y = 0.92;
+      field.visible = false;
+      grp.add(outer, disk, beacon, field);
+      grp.visible = false;
+      this.fxGroup.add(grp);
+      this._pools.shockPad.push({
+        mesh: grp, outer, disk, beacon, field, ringMat, diskMat, beamMat, fieldMat,
+        active: false, armedActive: false, pos: new THREE.Vector3(),
+        radius: 5.0, triggerRadius: 3.25, life: 0, maxLife: 14.0, age: 0,
+        tickTimer: 0, arcTimer: 0, tickDmg: 16, color: 0x38e8ff,
+      });
+    }
+  }
+
+  _pickBasicAnim(player) {
+    const s = player.comboStep || 1;
+    if (player.faction === 'ghoul') {
+      const rc = player.getActiveRcType();
+      if (rc === 'rinkaku') return `kagune_rinkaku_${s}`;
+      if (rc === 'ukaku') return `kagune_ukaku_${s}`;
+      if (rc === 'koukaku') return `lance_${s}`;
+      return s === 3 ? 'spin_360' : `sword_${s}`;
+    }
+    const modeId = player.getQuinqueMode().id;
+    if (modeId === 'scythe' || modeId === 'greatsword') return s === 3 ? 'spin_360' : `sword_${s}`;
+    if (modeId === 'lance' || modeId === 'shield') return `lance_${s}`;
+    if (modeId === 'twin') return `twin_${s}`;
+    if (modeId === 'whip') return `whip_${s}`;
+    return `sword_${s}`;
+  }
+
+  _fireKajiriCluster(player, origin, baseDir, dmgPerShard, color, opts = {}) {
+    const spread = opts.spread ?? 0.06;
+    const speed = opts.speed ?? 34;
+    const volleyHits = opts.volleyHits || new Map();
+    const offsets = [-spread, 0, spread];
+    for (let i = 0; i < offsets.length; i++) {
+      const dir = baseDir.clone().applyAxisAngle(_UP, offsets[i]);
+      const o = {
+        x: origin.x + dir.x * (i === 1 ? 0.25 : 0),
+        y: origin.y + (i === 1 ? 0.06 : -0.02),
+        z: origin.z + dir.z * (i === 1 ? 0.25 : 0),
+      };
+      this.spawnProjectile(player, o, dir, dmgPerShard, color, speed, {
+        volleyHits,
+        isSkill: !!opts.isSkill,
+        triggersShockPad: true,
+        knockback: opts.knockback || 0,
+        scale: opts.scale ?? 0.72,
+        lengthScale: 1.5,
+        life: 0.95,
+      });
+    }
+  }
+
+  _activateShockPad(pad, player) {
+    if (!pad || pad.armedActive) return;
+    pad.armedActive = true;
+    pad.life = 3.8;
+    pad.maxLife = 3.8;
+    pad.tickTimer = 0;
+    pad.arcTimer = 0;
+    pad.field.visible = true;
+    pad.ringMat.color.setHex(0xffe066);
+    pad.fieldMat.color.setHex(pad.color);
+    pad.fieldMat.opacity = 0.36;
+    this.spawnRing(pad.pos, pad.color, pad.radius);
+    this.spawnRing(pad.pos, 0xffe066, pad.radius * 0.72);
+    this.spawnSparks({ x: pad.pos.x, y: pad.pos.y + 0.6, z: pad.pos.z }, 0xffe066, 14);
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2 + Math.random() * 0.4;
+      this.spawnLightningBolt(
+        { x: pad.pos.x, y: pad.pos.y + 0.5, z: pad.pos.z },
+        { x: pad.pos.x + Math.cos(a) * pad.radius * 0.9, y: pad.pos.y + 1.4, z: pad.pos.z + Math.sin(a) * pad.radius * 0.9 },
+        k % 2 === 0 ? pad.color : 0xffe066,
+        { jitter: 0.55, life: 0.22 }
+      );
+    }
+    this.audio?.playThunder?.();
+    this.cameraCtrl?.addShake(0.18);
+    this.cameraCtrl?.addFovPunch?.(2.6);
+    if (player) this.ui?.toast('Şok Pedi patladı!');
   }
 
   _acquire(poolName, activeList) {
@@ -347,12 +501,27 @@ export class CombatSystem {
     player.addResonance?.(35);
     this.spawnFloatingText(player.position, `+${healAmt}`, 'heal');
 
+    player.playAnim?.('finisher', 0.68);
+    const finCol = player.getCustomEnergyHex?.() ?? 0xffd166;
+    this.spawnSlashArc(boss.position, player.yaw, 0xffd166, 4.4, true, { roll: 0.58, pitch: 0.12, life: 0.30, yOffset: 1.4 });
+    this.spawnSlashArc(boss.position, player.yaw, 0xff1e42, 4.2, true, { roll: -0.58, pitch: -0.08, life: 0.30, yOffset: 1.4 });
+    this.spawnAfterimage(player, finCol, { opacity: 0.62, life: 0.32, lean: 0.28 });
+    this.spawnAfterimage({ position: { x: (player.position.x + boss.position.x) * 0.5, y: player.position.y, z: (player.position.z + boss.position.z) * 0.5 }, yaw: player.yaw, rig: player.rig }, 0xffd166, { opacity: 0.5, life: 0.26, lean: 0.42 });
+    if (player.faction === 'ccg' && (player.equippedQuinque === 'narukami' || player.equippedQuinque === 'kajiri')) {
+      this.spawnLightningBolt(
+        { x: boss.position.x, y: boss.position.y + 5.8, z: boss.position.z },
+        { x: boss.position.x, y: boss.position.y + 0.5, z: boss.position.z },
+        finCol,
+        { jitter: 0.65, life: 0.28 }
+      );
+    }
     this.spawnRing(boss.position, 0xffd166, 7.2);
     this.spawnRing(boss.position, 0xff1e42, 5.4);
     this.spawnSparks({ x: boss.position.x, y: boss.position.y + 1.5, z: boss.position.z }, 0xffd166, 18);
     this.spawnDecal(boss.position, 0xb3002d, 2.2);
     this.spawnFloatingText(boss.position, `${dmg} BİTİRİCİ!`, 'crit');
     this.cameraCtrl?.triggerFinisher?.(boss, 0.65);
+    this.cameraCtrl?.addFovPunch?.(-6.5);
     this.cameraCtrl?.addShake(0.5);
     this.audio?.playFinisher?.();
     this.onHitstop?.(0.09);
@@ -462,13 +631,60 @@ export class CombatSystem {
     const dmg = isDashStrike ? Math.round(baseDmg * 1.35) : baseDmg;
 
     if (player.isRangedBasic()) {
+      const qId = player.getQuinque().id;
+      const muzzle = { x: player.position.x + fwd.x * 0.65, y: player.position.y + 1.35, z: player.position.z + fwd.z * 0.65 };
+      if (qId === 'kajiri') {
+        player.attackAnimTimer = 0.34;
+        player.playAnim?.('kajiri_shot', 0.34);
+        this.audio?.playShoot();
+        const volleyHits = new Map();
+        const shardDmg = Math.max(4, Math.round(dmg * 0.42));
+        for (const cYaw of [-0.22, 0, 0.22]) {
+          const cDir = fwd.clone().applyAxisAngle(_UP, cYaw);
+          this._fireKajiriCluster(player, muzzle, cDir, shardDmg, color, { volleyHits, spread: 0.048, speed: 34, scale: 0.68 });
+        }
+        this.spawnSparks(muzzle, color, 5);
+        this.cameraCtrl?.addFovPunch?.(1.6);
+        return;
+      }
+      if (qId === 'narukami') {
+        player.attackAnimTimer = 0.36;
+        player.playAnim?.('narukami_bolt', 0.36);
+        this.audio?.playShoot();
+        this.spawnProjectile(player, muzzle, fwd, dmg, color, 34, { scale: 1.05, lengthScale: 1.65 });
+        const endPos = target
+          ? { x: target.position.x, y: target.position.y + 1.25, z: target.position.z }
+          : { x: muzzle.x + fwd.x * 14, y: muzzle.y, z: muzzle.z + fwd.z * 14 };
+        this.spawnLightningBolt(muzzle, endPos, color, { jitter: 0.52, life: 0.16 });
+        this.spawnSparks(muzzle, color, 4);
+        this.cameraCtrl?.addFovPunch?.(2.2);
+        return;
+      }
+      player.attackAnimTimer = 0.32;
+      player.playAnim?.('ranged_shot', 0.32);
       this.audio?.playShoot();
-      this.spawnProjectile(player, { x: player.position.x, y: player.position.y + 1.35, z: player.position.z }, fwd, dmg, color, 28);
+      this.spawnProjectile(player, muzzle, fwd, dmg, color, 28);
+      this.cameraCtrl?.addFovPunch?.(1.2);
       return;
     }
 
+    const clipName = this._pickBasicAnim(player);
+    const clipDur = player.comboStep === 3 ? 0.42 : (clipName.startsWith('twin_') ? 0.28 : 0.34);
+    player.attackAnimTimer = clipDur;
+    player.playAnim?.(clipName, clipDur);
+
     this.audio?.playSlash(player.comboStep);
-    this.spawnSlashArc(player.position, player.yaw, isDashStrike ? 0xffae34 : color, player.getAttackRange() * 0.72, player.comboStep === 3 || isDashStrike);
+    const arcCol = isDashStrike ? 0xffae34 : color;
+    const arcRad = player.getAttackRange() * 0.74;
+    if (player.comboStep === 3 || isDashStrike) {
+      this.spawnSlashArc(player.position, player.yaw, arcCol, arcRad, true, { roll: 0.48, pitch: 0.08 });
+      this.spawnSlashArc(player.position, player.yaw, 0xffffff, arcRad * 0.94, true, { roll: -0.48, pitch: -0.06, opacity: 0.65, life: 0.22 });
+      if (isDashStrike) this.spawnAfterimage(player, arcCol, { opacity: 0.44, life: 0.22, lean: 0.35 });
+      this.cameraCtrl?.addFovPunch?.(isDashStrike ? 3.4 : 2.2);
+    } else {
+      const roll = player.comboStep === 1 ? 0.40 : -0.42;
+      this.spawnSlashArc(player.position, player.yaw, arcCol, arcRad, false, { roll, pitch: 0.06 });
+    }
 
     player.position.addScaledVector(fwd, isDashStrike ? 0.75 : player.comboStep === 3 ? 0.55 : 0.28);
     if (this.collision) {
@@ -519,7 +735,8 @@ export class CombatSystem {
     player.attackCooldown = player.getAttackCooldown() * 1.45;
     player.attackAnimTimer = 0.42;
 
-    const target = this._findAimTarget(player, 14);
+    const isKajiri = player.faction === 'ccg' && player.getQuinque().id === 'kajiri';
+    const target = this._findAimTarget(player, isKajiri ? 24 : 14);
     if (target) {
       player.yaw = Math.atan2(target.position.x - player.position.x, target.position.z - player.position.z);
     }
@@ -527,6 +744,33 @@ export class CombatSystem {
     const heavyMult = player.hasPerk?.('kirici') ? 2.22 : 1.85;
     const dmg = Math.round(player.getAttackDamage(false) * heavyMult);
 
+    if (isKajiri) {
+      const kCol = player.getCustomEnergyHex?.() ?? player.getQuinque().color;
+      player.bracedTimer = 0.95;
+      player.attackCooldown = 1.05;
+      player.attackAnimTimer = 0.95;
+      player.playAnim?.('kajiri_barrage', 0.95);
+      this.barrage = {
+        timer: 0.95,
+        tickTimer: 0,
+        interval: 0.11,
+        dmg: Math.max(4, Math.round(dmg * 0.22)),
+        color: kCol,
+      };
+      this.spawnRing(player.position, kCol, 2.2);
+      this.cameraCtrl?.addFovPunch?.(3.2);
+      this.hooks.onHaptic?.(22);
+      return;
+    }
+
+    const modeId = player.faction === 'ccg' ? player.getQuinqueMode().id : null;
+    const heavyClip = (modeId === 'scythe' || modeId === 'twin' || (player.faction === 'ghoul' && rc === 'bikaku'))
+      ? 'spin_360'
+      : modeId === 'lance' ? 'lance_skill' : 'heavy_slam';
+    player.attackAnimTimer = 0.48;
+    player.playAnim?.(heavyClip, 0.48);
+
+    this.spawnAfterimage(player, color, { opacity: 0.48, life: 0.26, lean: 0.32 });
     player.position.addScaledVector(fwd, 1.35);
     if (this.collision) {
       this.collision.resolveCircle(player.position, player.radius);
@@ -535,8 +779,11 @@ export class CombatSystem {
     player.rig.root.position.copy(player.position);
 
     this.audio?.playSlash(3);
-    this.spawnSlashArc(player.position, player.yaw, 0xffd166, (player.getAttackRange() + 1.0) * 0.85, true);
+    const hRad = (Math.min(7.2, player.getAttackRange()) + 1.0) * 0.85;
+    this.spawnSlashArc(player.position, player.yaw, 0xffd166, hRad, true, { roll: 0.52, pitch: 0.10, life: 0.25 });
+    this.spawnSlashArc(player.position, player.yaw, color, hRad * 0.92, true, { roll: -0.52, pitch: -0.06, life: 0.25, opacity: 0.78 });
     this.spawnRing(player.position, color, 3.6);
+    this.cameraCtrl?.addFovPunch?.(5.2);
     const range = Math.min(8.0, player.getAttackRange() + 1.1);
     this._hitEnemiesInArc(player, fwd, range, -0.25, dmg, rc, 6.2, {
       isHeavy: true,
@@ -581,40 +828,151 @@ export class CombatSystem {
     const fwd = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw));
     const dmg = Math.round(player.getAttackDamage(true) * (isOverdrive ? 1.45 : 1.0));
 
+    const qId = player.faction === 'ccg' ? player.getQuinque().id : null;
+    if (qId === 'kajiri') {
+      const mode = player.getQuinqueMode();
+      if (mode.id === 'shock') {
+        player.attackAnimTimer = 0.44;
+        player.playAnim?.('kajiri_pad', 0.44);
+        let px = player.position.x;
+        let py = player.position.y;
+        let pz = player.position.z;
+        for (let step = 1; step <= 8; step++) {
+          const nx = player.position.x + fwd.x * step;
+          const nz = player.position.z + fwd.z * step;
+          if (this.collision && this.collision.isPointBlocked(nx, nz, 0.65, player.position.y)) break;
+          px = nx;
+          pz = nz;
+        }
+        if (this.collision) py = this.collision.getGroundHeight(px, pz, player.position.y);
+        const pad = this._acquire('shockPad', this.shockPads);
+        pad.pos.set(px, py, pz);
+        pad.mesh.position.set(px, py, pz);
+        pad.armedActive = false;
+        pad.radius = 5.0;
+        pad.triggerRadius = 5.0 * 0.65;
+        pad.life = 14.0;
+        pad.maxLife = 14.0;
+        pad.age = 0;
+        pad.tickTimer = 0;
+        pad.arcTimer = 0;
+        pad.tickDmg = Math.max(8, Math.round(dmg * 0.34));
+        pad.color = color;
+        pad.field.visible = false;
+        pad.ringMat.color.setHex(color);
+        pad.diskMat.color.setHex(0xffe066);
+        pad.beamMat.color.setHex(color);
+        pad.beamMat.opacity = 0.32;
+        this.spawnRing(pad.pos, color, 2.2);
+        this.spawnSparks({ x: px, y: py + 0.4, z: pz }, 0xffe066, 8);
+        this.audio?.playDeploy?.('ccg');
+        this.cameraCtrl?.addFovPunch?.(2.4);
+        this.ui?.toast('Şok Pedi yerleştirildi! Kajiri ile vurarak patlat.');
+      } else {
+        player.attackAnimTimer = 0.52;
+        player.playAnim?.('kajiri_recoil', 0.52);
+        this.audio?.playShoot();
+        const muzzle = { x: player.position.x + fwd.x * 0.65, y: player.position.y + 1.35, z: player.position.z + fwd.z * 0.65 };
+        const burstDmg = Math.max(6, Math.round(dmg * 0.38));
+        // 3 ardışık düz hat parça kümesi (1 anlık + 2 kısa gecikmeli)
+        this._fireKajiriCluster(player, muzzle, fwd, burstDmg, color, { isSkill: true, knockback: 4.6, spread: 0.052, speed: 36, scale: 0.78 });
+        this.queuedBursts.push({ delay: 0.09, origin: { ...muzzle }, dir: fwd.clone(), dmg: burstDmg, color, knockback: 4.6 });
+        this.queuedBursts.push({ delay: 0.18, origin: { ...muzzle }, dir: fwd.clone(), dmg: burstDmg, color, knockback: 4.6 });
+        this.spawnRing(muzzle, color, 2.8);
+        this.spawnSparks(muzzle, color, 10);
+        // Oyuncuyu çarpışma çözümlü olarak geriye it (~4.8 birim)
+        for (let step = 0; step < 6; step++) {
+          if (step === 0 || step === 3) {
+            this.spawnAfterimage(player, color, { opacity: step === 0 ? 0.52 : 0.34, life: 0.26, lean: -0.26 });
+          }
+          const nx = player.position.x - fwd.x * 0.8;
+          const nz = player.position.z - fwd.z * 0.8;
+          if (this.collision && this.collision.isPointBlocked(nx, nz, player.radius, player.position.y)) break;
+          player.position.x = nx;
+          player.position.z = nz;
+          if (this.collision) {
+            this.collision.resolveCircle(player.position, player.radius);
+            player.position.y = this.collision.getGroundHeight(player.position.x, player.position.z, player.position.y);
+          }
+        }
+        player.rig.root.position.copy(player.position);
+        this.cameraCtrl?.addFovPunch?.(6.5);
+      }
+      this.cameraCtrl?.addShake(0.28);
+      return;
+    }
+
+    this.spawnAfterimage(player, color, { opacity: 0.46, life: 0.28, lean: 0.24 });
+
     if (rc === 'ukaku') {
+      const isNarukami = qId === 'narukami';
+      const skClip = isNarukami ? 'narukami_bolt' : (player.faction === 'ghoul' ? 'kagune_ukaku_skill' : 'ranged_shot');
+      const skDur = isNarukami ? 0.46 : 0.50;
+      player.attackAnimTimer = skDur;
+      player.playAnim?.(skClip, skDur);
       this.audio?.playShoot();
+      if (isNarukami) this.audio?.playThunder?.();
       const count = player.faction === 'ghoul' ? 3 + player.kaguneTier : 5;
       const volleyHits = new Map();
-      const up = new THREE.Vector3(0, 1, 0);
+      const muzzle = { x: player.position.x + fwd.x * 0.5, y: player.position.y + 1.4, z: player.position.z + fwd.z * 0.5 };
       for (let i = 0; i < count; i++) {
         const spread = count > 1 ? ((i / (count - 1)) - 0.5) * 0.48 : 0;
-        const dir = fwd.clone().applyAxisAngle(up, spread);
-        this.spawnProjectile(player, { x: player.position.x, y: player.position.y + 1.4, z: player.position.z }, dir, Math.round(dmg * 0.52), color, 29, {
+        const dir = fwd.clone().applyAxisAngle(_UP, spread);
+        this.spawnProjectile(player, muzzle, dir, Math.round(dmg * 0.52), color, 29, {
           volleyHits,
           isSkill: true,
         });
       }
-      this.spawnRing(player.position, color, 2.4);
+      if (isNarukami) {
+        const boltAngles = [-0.26, 0, 0.26];
+        for (let b = 0; b < boltAngles.length; b++) {
+          const bd = fwd.clone().applyAxisAngle(_UP, boltAngles[b]);
+          const endP = (b === 1 && target)
+            ? { x: target.position.x, y: target.position.y + 1.25, z: target.position.z }
+            : { x: muzzle.x + bd.x * 16, y: muzzle.y, z: muzzle.z + bd.z * 16 };
+          this.spawnLightningBolt(muzzle, endP, b === 1 ? 0xffffff : color, { jitter: 0.62, life: 0.24 });
+        }
+      }
+      this.spawnRing(player.position, color, isNarukami ? 3.4 : 2.4);
+      this.cameraCtrl?.addFovPunch?.(isNarukami ? 6.0 : 4.8);
     } else if (rc === 'koukaku') {
+      const mId = player.faction === 'ccg' ? player.getQuinqueMode().id : null;
+      player.attackAnimTimer = 0.52;
+      player.playAnim?.(mId === 'lance' ? 'lance_skill' : 'kagune_koukaku_skill', 0.52);
       player.shieldBuffTimer = 3.5;
       this.audio?.playTransform();
       this.spawnRing(player.position, color, 5.4);
+      this.spawnSlashArc(player.position, player.yaw, color, 4.8, true, { roll: 0.35, life: 0.26 });
+      this.spawnSlashArc(player.position, player.yaw, 0xffffff, 4.4, true, { roll: -0.35, life: 0.24, opacity: 0.6 });
       this._hitEnemiesInArc(player, fwd, 6.2, -1, dmg, rc, 6.0, { isSkill: true, isHeavy: true });
       this._checkPropsAndCivilians(player, fwd.x, fwd.z, 6.2, -1);
+      this.cameraCtrl?.addFovPunch?.(5.4);
       this.ui?.toast('Kalkan aktif! (3.5 sn)');
     } else if (rc === 'bikaku') {
+      player.attackAnimTimer = 0.52;
+      player.playAnim?.(player.faction === 'ghoul' ? 'kagune_bikaku_skill' : 'spin_360', 0.52);
       this.audio?.playSlash(3);
       this.spawnRing(player.position, color, 6.4);
+      this.spawnSlashArc(player.position, player.yaw, color, 5.2, true, { roll: 0.14, life: 0.26 });
+      this.spawnSlashArc(player.position, player.yaw, color, 5.0, true, { roll: -0.14, yawOffset: Math.PI, life: 0.26 });
       this._hitEnemiesInArc(player, fwd, 6.8, -1, dmg, rc, 6.5, { isSkill: true, isHeavy: true });
       this._checkPropsAndCivilians(player, fwd.x, fwd.z, 6.8, -1);
+      this.cameraCtrl?.addFovPunch?.(5.8);
     } else {
+      const mId = player.faction === 'ccg' ? player.getQuinqueMode().id : null;
+      const skDur = player.faction === 'ghoul' ? 0.54 : 0.44;
+      player.attackAnimTimer = skDur;
+      player.playAnim?.(mId === 'whip' ? 'whip_3' : 'kagune_rinkaku_skill', skDur);
       this.audio?.playHit(true);
       const sx = player.position.x + fwd.x * 2.4;
       const sz = player.position.z + fwd.z * 2.4;
       const sy = this.collision ? this.collision.getGroundHeight(sx, sz, player.position.y) : player.position.y;
       this.spawnRing({ x: sx, y: sy, z: sz }, color, 5.8);
+      this.spawnSlashArc(player.position, player.yaw, color, 5.4, true, { roll: 0.54, life: 0.26 });
+      this.spawnSlashArc(player.position, player.yaw, 0xffffff, 5.0, true, { roll: -0.54, life: 0.24, opacity: 0.65 });
       this._hitEnemiesInArc(player, fwd, 7.2, 0.0, Math.round(dmg * 1.15), rc, 5.2, { isSkill: true, isHeavy: true });
       this._checkPropsAndCivilians(player, fwd.x, fwd.z, 7.2, 0.0);
+      this.cameraCtrl?.addFovPunch?.(5.5);
     }
     this.cameraCtrl?.addShake(0.28);
   }
@@ -820,23 +1178,74 @@ export class CombatSystem {
     p.dmg = dmg;
     p.color = color;
     p.speed = speed;
-    p.life = 1.25;
+    p.life = opts.life ?? 1.25;
     p.ignoreIds = opts.ignoreIds || null;
     p.volleyHits = opts.volleyHits || null;
     p.isSkill = !!opts.isSkill;
+    p.triggersShockPad = !!opts.triggersShockPad;
+    p.knockback = opts.knockback || 0;
+    const sc = opts.scale ?? 1;
+    p.mesh.scale.set(sc, sc, sc * (opts.lengthScale ?? 1));
   }
 
-  spawnSlashArc(pos, yaw, color, radius, heavy) {
+  spawnSlashArc(pos, yaw, color, radius, heavy, opts = {}) {
     const e = this._acquire('slash', this.effects);
     e.mesh.material.color.setHex(color);
-    e.mesh.material.opacity = heavy ? 0.92 : 0.72;
-    e.mesh.position.set(pos.x, (pos.y || 0) + 1.15, pos.z);
-    e.mesh.rotation.y = yaw - Math.PI / 2;
+    e.startOpacity = opts.opacity ?? (heavy ? 0.92 : 0.74);
+    e.mesh.material.opacity = e.startOpacity;
+    e.mesh.position.set(pos.x, (pos.y || 0) + (opts.yOffset ?? 1.18), pos.z);
+    e.mesh.rotation.order = 'YXZ';
+    e.mesh.rotation.set(opts.pitch ?? 0, yaw - Math.PI / 2 + (opts.yawOffset ?? 0), opts.roll ?? 0);
     e.age = 0;
-    e.life = 0.2;
+    e.life = opts.life ?? (heavy ? 0.24 : 0.19);
     e.radius = radius || 1;
     e.baseScale = (heavy ? 1.22 : 1.0) * e.radius;
     e.mesh.scale.set(e.baseScale, 1, e.baseScale);
+  }
+
+  spawnLightningBolt(start, end, color = 0xff1e42, opts = {}) {
+    const e = this._acquire('bolt', this.effects);
+    const jitter = opts.jitter ?? 0.45;
+    const arch = opts.arch ?? 0.18;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const dz = end.z - start.z;
+    let px = -dz;
+    let pz = dx;
+    const plen = Math.hypot(px, pz);
+    if (plen > 0.001) { px /= plen; pz /= plen; }
+    else { px = 1; pz = 0; }
+    const arr = e.posAttr.array;
+    for (let i = 0; i < _BOLT_VERTS; i++) {
+      const t = i / (_BOLT_VERTS - 1);
+      const mid = (i === 0 || i === _BOLT_VERTS - 1) ? 0 : 1;
+      const off = mid * (Math.random() - 0.5) * 2 * jitter;
+      const offY = mid * ((Math.random() - 0.5) * jitter + Math.sin(t * Math.PI) * arch);
+      arr[i * 3] = start.x + dx * t + px * off;
+      arr[i * 3 + 1] = start.y + dy * t + offY;
+      arr[i * 3 + 2] = start.z + dz * t + pz * off;
+    }
+    e.posAttr.needsUpdate = true;
+    e.mesh.geometry.computeBoundingSphere?.();
+    e.mat.color.setHex(color);
+    e.mat.opacity = 1;
+    e.age = 0;
+    e.life = opts.life ?? 0.18;
+  }
+
+  spawnAfterimage(entity, color = 0x38e8ff, opts = {}) {
+    if (!entity || !entity.position) return;
+    const e = this._acquire('afterimage', this.effects);
+    e.mat.color.setHex(color);
+    e.startOpacity = opts.opacity ?? 0.42;
+    e.mat.opacity = e.startOpacity;
+    e.baseScale = entity.rig?.scale || 1;
+    e.mesh.position.set(entity.position.x, entity.position.y || 0, entity.position.z);
+    e.mesh.rotation.order = 'YXZ';
+    e.mesh.rotation.set(opts.lean ?? 0.22, entity.yaw || 0, 0);
+    e.mesh.scale.setScalar(e.baseScale);
+    e.age = 0;
+    e.life = opts.life ?? 0.24;
   }
 
   spawnRing(pos, color, maxScale) {
@@ -895,6 +1304,7 @@ export class CombatSystem {
       const pool = this._pools[key];
       for (let i = 0; i < pool.length; i++) {
         pool[i].active = false;
+        if (pool[i].armedActive !== undefined) pool[i].armedActive = false;
         pool[i].mesh.visible = false;
       }
     }
@@ -902,6 +1312,9 @@ export class CombatSystem {
     this.effects.length = 0;
     this.pickups.length = 0;
     this.gasClouds.length = 0;
+    this.shockPads.length = 0;
+    this.queuedBursts.length = 0;
+    this.barrage = null;
     this.comboCount = 0;
     this.comboTimer = 0;
   }
@@ -917,6 +1330,54 @@ export class CombatSystem {
       if (this.comboTimer <= 0) {
         this.comboTimer = 0;
         this.comboCount = 0;
+      }
+    }
+
+    // Kajiri ardışık geri sekme kümeleri
+    if (this.queuedBursts.length > 0) {
+      if (!player || player.dead) {
+        this.queuedBursts.length = 0;
+      } else {
+        for (let i = this.queuedBursts.length - 1; i >= 0; i--) {
+          const qb = this.queuedBursts[i];
+          qb.delay -= dt;
+          if (qb.delay <= 0) {
+            this._fireKajiriCluster(player, qb.origin, qb.dir, qb.dmg, qb.color, {
+              isSkill: true, knockback: qb.knockback, spread: 0.052, speed: 36, scale: 0.78,
+            });
+            this.audio?.playShoot();
+            this.queuedBursts.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    // Kajiri sabit hızlı yaylım (Ağır Darbe)
+    if (this.barrage) {
+      if (!player || player.dead || player.dashTimer > 0 || player.faction !== 'ccg' || player.equippedQuinque !== 'kajiri') {
+        this.barrage = null;
+        if (player) player.bracedTimer = 0;
+      } else {
+        this.barrage.timer -= dt;
+        this.barrage.tickTimer -= dt;
+        const lockT = this._findAimTarget(player, 24);
+        if (lockT) {
+          const desired = Math.atan2(lockT.position.x - player.position.x, lockT.position.z - player.position.z);
+          let diff = ((desired - player.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+          player.yaw += diff * Math.min(1, dt * 10);
+        }
+        if (this.barrage.tickTimer <= 0 && this.barrage.timer > 0) {
+          this.barrage.tickTimer += this.barrage.interval;
+          const bFwd = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+          const muzzle = { x: player.position.x + bFwd.x * 0.65, y: player.position.y + 1.35, z: player.position.z + bFwd.z * 0.65 };
+          this._fireKajiriCluster(player, muzzle, bFwd, this.barrage.dmg, this.barrage.color, {
+            spread: 0.058, speed: 36, scale: 0.66,
+          });
+          this.spawnSparks(muzzle, this.barrage.color, 3);
+          this.audio?.playShoot();
+          this.cameraCtrl?.addShake(0.035);
+        }
+        if (this.barrage.timer <= 0) this.barrage = null;
       }
     }
 
@@ -946,12 +1407,26 @@ export class CombatSystem {
             }
             const res = this._applyPlayerHit(p.owner, e, p.dmg * volleyMult, atkRc, {
               isSkill: p.isSkill,
+              knockDir: p.knockback > 0 ? p.dir : null,
+              knockback: p.knockback || 0,
               sparkPos: { x: p.mesh.position.x, y: p.mesh.position.y, z: p.mesh.position.z },
               sparkColor: p.color,
             });
             if (!res.blocked) this.audio?.playHit(false);
             remove = true;
             break;
+          }
+        }
+        // Kajiri parçası pasif Şok Pedi'ni tetikler
+        if (p.triggersShockPad && this.shockPads.length > 0) {
+          for (let s = 0; s < this.shockPads.length; s++) {
+            const pad = this.shockPads[s];
+            if (!pad.active || pad.armedActive) continue;
+            const pdx = pad.pos.x - p.mesh.position.x;
+            const pdz = pad.pos.z - p.mesh.position.z;
+            if (pdx * pdx + pdz * pdz <= pad.triggerRadius * pad.triggerRadius && Math.abs(pad.pos.y - p.mesh.position.y) < 3.0) {
+              this._activateShockPad(pad, player);
+            }
           }
         }
         // Kırılabilir kasalara mermi isabeti
@@ -994,7 +1469,73 @@ export class CombatSystem {
         p.owner = null;
         p.ignoreIds = null;
         p.volleyHits = null;
+        p.triggersShockPad = false;
+        p.knockback = 0;
+        p.mesh.scale.set(1, 1, 1);
         this.projectiles.splice(i, 1);
+      }
+    }
+
+    // Kajiri Şok Pedleri (pasifken temas hasarı yok; Kajiri parçasıyla tetiklenir)
+    for (let i = this.shockPads.length - 1; i >= 0; i--) {
+      const pad = this.shockPads[i];
+      if (!pad.active) { this.shockPads.splice(i, 1); continue; }
+      pad.age += dt;
+      pad.life -= dt;
+      if (!pad.armedActive) {
+        pad.outer.rotation.y += dt * 1.4;
+        pad.beacon.position.y = 0.88 + Math.sin(time * 5.2 + i) * 0.14;
+        pad.diskMat.opacity = 0.32 + Math.sin(time * 6.5 + i) * 0.14;
+        pad.beamMat.opacity = Math.min(0.36, (pad.life / pad.maxLife) * 0.55);
+      } else {
+        pad.outer.rotation.y += dt * 5.2;
+        pad.field.rotation.y -= dt * 2.8;
+        const fade = Math.max(0, pad.life / pad.maxLife);
+        pad.fieldMat.opacity = (0.24 + Math.sin(time * 22) * 0.09) * Math.min(1, fade * 2.5);
+        pad.beamMat.opacity = 0.45 * fade;
+        pad.arcTimer -= dt;
+        if (pad.arcTimer <= 0 && pad.life > 0) {
+          pad.arcTimer = 0.18;
+          const a = Math.random() * Math.PI * 2;
+          const r = 1.6 + Math.random() * (pad.radius - 1.8);
+          this.spawnLightningBolt(
+            { x: pad.pos.x, y: pad.pos.y + 0.45, z: pad.pos.z },
+            { x: pad.pos.x + Math.cos(a) * r, y: pad.pos.y + 1.0 + Math.random() * 0.9, z: pad.pos.z + Math.sin(a) * r },
+            Math.random() < 0.5 ? pad.color : 0xffe066,
+            { jitter: 0.48, life: 0.16 }
+          );
+        }
+        pad.tickTimer -= dt;
+        if (pad.tickTimer <= 0 && pad.life > 0) {
+          pad.tickTimer = 0.42;
+          for (let j = 0; j < enemies.length; j++) {
+            const e = enemies[j];
+            if (e.dead || (player && player.faction === 'ccg' && e.faction === 'ccg')) continue;
+            const dx = e.position.x - pad.pos.x;
+            const dz = e.position.z - pad.pos.z;
+            const dy = Math.abs(e.position.y - pad.pos.y);
+            if (dx * dx + dz * dz <= (pad.radius + e.radius) ** 2 && dy < 3.0) {
+              e.slowTimer = Math.max(e.slowTimer || 0, 0.55);
+              const dmg = e.isBoss ? Math.round(pad.tickDmg * 0.85) : pad.tickDmg;
+              e.takeDamage(dmg, true, false, this, this.onPhase2);
+              this.spawnFloatingText(e.position, `${dmg}`, 'adv');
+              this.spawnSparks({ x: e.position.x, y: e.position.y + 1.1, z: e.position.z }, pad.color, 4);
+              this.spawnLightningBolt(
+                { x: pad.pos.x, y: pad.pos.y + 0.5, z: pad.pos.z },
+                { x: e.position.x, y: e.position.y + 1.2, z: e.position.z },
+                0xffe066,
+                { jitter: 0.38, life: 0.14 }
+              );
+              if (e.dead) this._handleEnemyDeath(e);
+            }
+          }
+        }
+      }
+      if (pad.life <= 0) {
+        pad.active = false;
+        pad.armedActive = false;
+        pad.mesh.visible = false;
+        this.shockPads.splice(i, 1);
       }
     }
 
@@ -1047,7 +1588,7 @@ export class CombatSystem {
       if (e.kind === 'slash') {
         const s = e.baseScale * (0.85 + t * 0.45);
         e.mesh.scale.set(s, 1, s);
-        e.mesh.material.opacity = (1 - t) * 0.85;
+        e.mesh.material.opacity = (1 - t) * (e.startOpacity || 0.85);
       } else if (e.kind === 'ring') {
         const s = 0.4 + t * e.maxScale;
         e.mesh.scale.set(s, 1, s);
@@ -1058,6 +1599,12 @@ export class CombatSystem {
         e.mesh.material.opacity = 1 - t;
       } else if (e.kind === 'decal') {
         e.mesh.material.opacity = (1 - t) * 0.42;
+      } else if (e.kind === 'bolt') {
+        e.mat.opacity = 1 - t;
+        e.mesh.visible = t < 0.72 || (Math.floor(e.age * 48) % 2 === 0);
+      } else if (e.kind === 'afterimage') {
+        e.mat.opacity = e.startOpacity * (1 - t);
+        e.mesh.scale.setScalar(e.baseScale * (1 + t * 0.08));
       }
     }
 
@@ -1113,6 +1660,14 @@ export class CombatSystem {
     this.projGeo.dispose();
     this.decalGeo.dispose();
     this.gasGeo.dispose();
+    this.afterTorsoGeo.dispose();
+    this.afterHeadGeo.dispose();
+    this.padRingGeo.dispose();
+    this.padDiskGeo.dispose();
+    this.padBeamGeo.dispose();
+    this.padFieldGeo.dispose();
+    for (let i = 0; i < this._boltGeos.length; i++) this._boltGeos[i].dispose();
+    this._boltGeos.length = 0;
     for (let i = 0; i < this._poolMats.length; i++) {
       this._poolMats[i].dispose();
     }

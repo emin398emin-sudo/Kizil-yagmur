@@ -341,50 +341,95 @@ export function buildKaguneMesh(rcType, tier = 1, chimeraRc = null, colors = nul
   return group;
 }
 
-export function animateKagune(group, time, attackTimer, isMoving) {
+function _snapCurve(u) {
+  const c = Math.max(0, Math.min(1, u));
+  if (c < 0.28) return -(c / 0.28) * 0.42;
+  if (c < 0.54) {
+    const k = (c - 0.28) / 0.26;
+    return -0.42 + (1 - Math.pow(1 - k, 3)) * 1.48;
+  }
+  const k = (c - 0.54) / 0.46;
+  return 1.06 * Math.pow(1 - k, 2);
+}
+
+export function animateKagune(group, time, attackTimer, isMoving, animState = null) {
   if (!group || !group.visible) return;
   const { rcType, parts } = group.userData;
-  const atk = attackTimer > 0 ? Math.sin((attackTimer / 0.34) * Math.PI) : 0;
+  const aName = animState?.name || '';
+  const aProg = animState ? Math.max(0, Math.min(1, animState.progress || 0)) : -1;
+  const isFin = aName === 'finisher';
+  const isHeavy = aName === 'heavy_slam';
+  const atk = attackTimer > 0 ? Math.sin(Math.min(1, attackTimer / 0.34) * Math.PI) : 0;
   const amp = isMoving ? 0.17 : 0.1;
 
   if (rcType === 'rinkaku') {
+    const isSkill = aName === 'kagune_rinkaku_skill' || isFin || isHeavy;
+    const isStep1 = aName === 'kagune_rinkaku_1';
+    const isStep2 = aName === 'kagune_rinkaku_2';
+    const isStep3 = aName === 'kagune_rinkaku_3';
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i];
+      let drive = atk;
+      let lift = 0;
+      if (aProg >= 0 && (isSkill || isStep1 || isStep2 || isStep3)) {
+        const stag = isSkill ? i * 0.045 : (i % 2) * 0.035;
+        const w = _snapCurve((aProg - stag) / Math.max(0.25, 1 - stag));
+        const lead = isSkill || isStep3 || (isStep1 && i % 2 === 0) || (isStep2 && i % 2 === 1);
+        drive = lead ? w * (isSkill ? 1.38 : 1.08) : w * 0.38;
+        lift = isSkill ? (aProg < 0.32 ? -0.55 * (aProg / 0.32) : _snapCurve(aProg) * 0.65) : 0;
+      }
       if (p.isV32) {
-        p.root.rotation.y = p.baseRotY + Math.sin(time * 3.8 + i * 1.1) * 0.14 - p.side * atk * 0.92;
-        p.root.rotation.x = p.baseRotX + Math.cos(time * 2.9 + i) * 0.08 + atk * 0.42;
-        p.root.rotation.z = (p.baseRotZ || 0) + Math.sin(time * 3.2 + i) * 0.06;
+        p.root.rotation.y = p.baseRotY + Math.sin(time * 3.8 + i * 1.1) * 0.14 - p.side * drive * 0.96;
+        p.root.rotation.x = p.baseRotX + Math.cos(time * 2.9 + i) * 0.08 + drive * 0.48 + lift;
+        p.root.rotation.z = (p.baseRotZ || 0) + Math.sin(time * 3.2 + i) * 0.06 + (isSkill ? p.side * drive * 0.22 : 0);
         for (let s = 0; s < p.segs.length; s++) {
           const seg = p.segs[s];
-          seg.node.rotation.y = Math.sin(time * 4.6 + i - s * 0.65) * (amp * 0.72);
-          seg.node.rotation.x = seg.baseX + Math.cos(time * 3.6 + i - s * 0.5) * (amp * 0.45);
+          const whip = aProg >= 0 && (isSkill || isStep1 || isStep2 || isStep3)
+            ? Math.sin(aProg * Math.PI * 2 - s * 0.75 - i * 0.3) * (isSkill ? 0.36 : 0.22)
+            : 0;
+          seg.node.rotation.y = Math.sin(time * 4.6 + i - s * 0.65) * (amp * 0.72) - p.side * whip * 0.45;
+          seg.node.rotation.x = seg.baseX + Math.cos(time * 3.6 + i - s * 0.5) * (amp * 0.45) + whip * 0.65;
         }
       } else {
-        p.root.rotation.y = p.baseRotY + Math.sin(time * 4.4 + i) * 0.18 - p.side * atk * 1.15;
-        p.root.rotation.x = p.baseRotX + Math.cos(time * 3.2 + i) * 0.12 - atk * 0.9;
+        p.root.rotation.y = p.baseRotY + Math.sin(time * 4.4 + i) * 0.18 - p.side * drive * 1.18;
+        p.root.rotation.x = p.baseRotX + Math.cos(time * 3.2 + i) * 0.12 - drive * 0.92 + lift * 0.6;
         p.segs.forEach((seg, s) => {
           seg.rotation.y = Math.sin(time * 5.2 + i - s * 0.7) * amp;
-          seg.rotation.x = Math.cos(time * 4.0 + i - s * 0.6) * (amp * 0.8) + (s === 1 ? -atk * 0.5 : 0);
+          seg.rotation.x = Math.cos(time * 4.0 + i - s * 0.6) * (amp * 0.8) + (s === 1 ? -drive * 0.52 : 0);
         });
       }
     }
   } else if (rcType === 'ukaku') {
+    const isSkill = aName === 'kagune_ukaku_skill' || isFin || isHeavy;
+    const isBasic = aName.startsWith('kagune_ukaku_');
+    const flare = aProg >= 0 && (isSkill || isBasic)
+      ? Math.max(-0.25, _snapCurve(aProg)) * (isSkill ? 1.15 : 0.78)
+      : atk * 0.65;
+    const flutter = isSkill ? Math.sin(time * 28) * 0.12 : 0;
     for (const p of parts) {
-      p.wing.rotation.y = p.side * (0.25 + Math.sin(time * 7.2) * 0.15 + atk * 0.65);
-      p.wing.rotation.z = p.side * Math.cos(time * 5.6) * 0.08;
+      p.wing.rotation.y = p.side * (0.25 + Math.sin(time * 7.2) * 0.15 + flare + flutter);
+      p.wing.rotation.z = p.side * (Math.cos(time * 5.6) * 0.08 + flare * 0.24);
     }
   } else if (rcType === 'koukaku') {
     const p = parts[0];
     if (p) {
-      p.arm.rotation.z = time * 1.2 + atk * 5.2;
-      p.arm.position.z = 0.06 + atk * 0.32;
+      const isSkill = aName === 'kagune_koukaku_skill' || isFin || isHeavy;
+      const drive = aProg >= 0 && (isSkill || aName.startsWith('lance_'))
+        ? _snapCurve(aProg) * (isSkill ? 1.45 : 1.05)
+        : atk;
+      p.arm.rotation.z = time * 1.2 + drive * (isSkill ? 7.8 : 5.2);
+      p.arm.position.z = 0.06 + Math.max(-0.08, drive) * (isSkill ? 0.44 : 0.32);
     }
   } else if (rcType === 'bikaku') {
     const p = parts[0];
     if (p) {
-      p.root.rotation.y = Math.sin(time * 3.8) * 0.42 + atk * 2.7;
+      const isSkill = aName === 'kagune_bikaku_skill' || aName === 'spin_360' || isFin || isHeavy;
+      const drive = aProg >= 0 && (isSkill || aName.startsWith('sword_'))
+        ? _snapCurve(aProg) * (isSkill ? 1.45 : 1.05)
+        : atk;
+      p.root.rotation.y = Math.sin(time * 3.8) * 0.42 + drive * (isSkill ? 3.8 : 2.7);
       p.segs.forEach((seg, s) => {
-        seg.rotation.y = Math.sin(time * 4.6 - s * 0.65) * 0.18;
+        seg.rotation.y = Math.sin(time * 4.6 - s * 0.65) * 0.18 + drive * 0.16;
         seg.rotation.x = 0.1 + Math.cos(time * 3.2 - s * 0.5) * 0.06;
       });
     }
@@ -432,6 +477,7 @@ export function buildQuinqueMesh(quinqueId, modeIdx = 0, level = 1, modId = 'non
   const mode = def.modes[modeIdx % def.modes.length];
   const chainPivots = [];
   const coreMeshes = [];
+  let drillPivot = null;
 
   const addHilt = (len = 0.36, guardW = 0.24) => {
     const grip = new THREE.Mesh(cylGeo(0.036, 0.04, len, 6, Math.PI / 2), wrap);
@@ -526,6 +572,116 @@ export function buildQuinqueMesh(quinqueId, modeIdx = 0, level = 1, modId = 'non
     }
     const aura = new THREE.Sprite(auraMat);
     aura.position.set(0, 0.95, 0); aura.scale.set(0.85, 1.75, 1); sw.add(aura);
+  } else if (quinqueId === 'kajiri') {
+    // Chuu Hachikawa'nın kolu saran döner matkap biçimli Ukaku Quinque'si
+    const isShock = mode.id === 'shock';
+    const activeGlow = isShock ? mixHex(glowColor, 0xffe066, 0.52) : glowColor;
+    const coreHex = mixHex(activeGlow, 0xffffff, 0.55);
+    const olMats = getOutlineMats();
+    const ivory = createToonMaterial({ color: primaryColor, emissive: shadeHex(primaryColor, 0.12), emissiveIntensity: 0.18, rimColor: activeGlow, rimStrength: 0.36, rimStepped: true, specStrength: 0.58 });
+    const ivoryShade = createToonMaterial({ color: shadeHex(primaryColor, 0.78), emissive: shadeHex(primaryColor, 0.06), emissiveIntensity: 0.12, rimStepped: true, specStrength: 0.42 });
+    const energyMat = glowMat(activeGlow, activeGlow, isShock ? 1.45 : 1.15);
+    const hotMat = new THREE.MeshBasicMaterial({ color: coreHex });
+    const spMat = _glowSpriteMat(coreHex, isShock ? 0.85 : 0.68, false);
+    const auraMat = _glowSpriteMat(activeGlow, isShock ? 0.38 : 0.24, true);
+    ownedExtra.push(ivory, ivoryShade, energyMat, hotMat, spMat, auraMat);
+    const olUse = _isLightHex(primaryColor) ? olMats.armor : olMats.dark;
+
+    // Sabit önkol manşeti (handSocket -Y ekseni önkol boyunca uzanır)
+    const cuff = new THREE.Group();
+    cuff.position.set(0, 0.02, 0);
+    g.add(cuff);
+    addSmoothMesh(cuff, cylGeo(0.088, 0.106, 0.30, 10), dark, { pos: [0, 0.15, 0], outline: 0.0036, outlineMat: olMats.dark });
+    addSmoothMesh(cuff, cylGeo(0.112, 0.132, 0.18, 10), ivory, { pos: [0, 0.06, 0], outline: 0.004, outlineMat: olUse });
+    addSmoothMesh(cuff, torusGeo(0.098, 0.018, 5, 12, Math.PI * 2), ivoryShade, { pos: [0, 0.27, 0], rot: [Math.PI / 2, 0, 0], outline: 0 });
+    const collarRing = new THREE.Mesh(torusGeo(0.136, 0.016, 5, 14), energyMat);
+    collarRing.rotation.x = Math.PI / 2;
+    collarRing.position.y = -0.02;
+    cuff.add(collarRing);
+    coreMeshes.push(collarRing);
+
+    const finGeo = extrudePolyGeo('kj_fin', [[0.0, 0.09], [0.072, -0.02], [0.048, -0.14], [0.0, -0.08]], 0.022, 0.006);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      const fin = new THREE.Group();
+      fin.rotation.y = a;
+      fin.position.y = 0.05;
+      addSmoothMesh(fin, finGeo, i % 2 === 0 ? ivory : ivoryShade, { pos: [0.105, 0, 0], outline: 0.003, outlineMat: olUse });
+      if (isShock) {
+        const prong = new THREE.Mesh(coneGeo(0.016, 0.16, 4, Math.PI), hotMat);
+        prong.position.set(0.158, -0.08, 0);
+        prong.rotation.z = -0.22;
+        fin.add(prong);
+      }
+      cuff.add(fin);
+    }
+
+    // Dönen spiral matkap gövdesi
+    drillPivot = new THREE.Group();
+    drillPivot.position.set(0, -0.04, 0);
+    g.add(drillPivot);
+
+    addSmoothMesh(drillPivot, cylGeo(0.148, 0.118, 0.22, 12), ivory, { pos: [0, -0.11, 0], outline: 0.004, outlineMat: olUse });
+    addSmoothMesh(drillPivot, cylGeo(0.114, 0.074, 0.22, 12), ivoryShade, { pos: [0, -0.32, 0], outline: 0.0038, outlineMat: olUse });
+    addSmoothMesh(drillPivot, coneGeo(0.072, 0.26, 12, Math.PI), ivory, { pos: [0, -0.55, 0], outline: 0.0036, outlineMat: olUse });
+
+    // Enerji kanalı halkaları
+    const rings = [[-0.04, 0.150, 0.014], [-0.21, 0.122, 0.013], [-0.42, 0.080, 0.012]];
+    for (const [ry, rr, rt] of rings) {
+      const rg = new THREE.Mesh(torusGeo(rr, rt, 5, 14), energyMat);
+      rg.rotation.x = Math.PI / 2;
+      rg.position.y = ry;
+      drillPivot.add(rg);
+      coreMeshes.push(rg);
+    }
+
+    // 3 helisel dış matkap kanadı + 3 parlayan enerji damarı (paylaşılan önbellekli geometri)
+    for (let k = 0; k < 3; k++) {
+      const baseA = (k * Math.PI * 2) / 3;
+      const fluteGeo = cachedGeo(`kj_flute_${k}`, () => {
+        const pts = [];
+        const steps = 10;
+        for (let s = 0; s <= steps; s++) {
+          const u = s / steps;
+          const ang = baseA + u * Math.PI * 2.55;
+          const rad = (1 - u * 0.86) * 0.156;
+          pts.push(new THREE.Vector3(Math.cos(ang) * rad, -0.02 - u * 0.60, Math.sin(ang) * rad));
+        }
+        return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.020, 5, false);
+      });
+      addSmoothMesh(drillPivot, fluteGeo, ivory, { outline: 0.0028, outlineMat: olUse });
+
+      const veinGeo = cachedGeo(`kj_vein_${k}`, () => {
+        const pts = [];
+        const steps = 10;
+        for (let s = 0; s <= steps; s++) {
+          const u = s / steps;
+          const ang = baseA + Math.PI / 3 + u * Math.PI * 2.55;
+          const rad = (1 - u * 0.86) * 0.144;
+          pts.push(new THREE.Vector3(Math.cos(ang) * rad, -0.03 - u * 0.58, Math.sin(ang) * rad));
+        }
+        return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.009, 4, false);
+      });
+      const vein = new THREE.Mesh(veinGeo, hotMat);
+      drillPivot.add(vein);
+      coreMeshes.push(vein);
+    }
+
+    // Sivri enerji ucu ve parıltı
+    const tip = new THREE.Mesh(coneGeo(0.030, 0.14, 6, Math.PI), hotMat);
+    tip.position.y = -0.71;
+    drillPivot.add(tip);
+    coreMeshes.push(tip);
+
+    const tipSp = new THREE.Sprite(spMat);
+    tipSp.position.set(0, -0.72, 0);
+    tipSp.scale.set(isShock ? 0.30 : 0.22, isShock ? 0.30 : 0.22, 1);
+    drillPivot.add(tipSp);
+
+    const aura = new THREE.Sprite(auraMat);
+    aura.position.set(0, -0.34, 0);
+    aura.scale.set(0.58, 0.92, 1);
+    drillPivot.add(aura);
   } else if (mode.id === 'rifle') {
     const stock = new THREE.Mesh(taperBoxGeo(0.1, 0.16, 0.12, 0.22, 0.56), dark);
     stock.rotation.x = Math.PI / 2;
@@ -659,20 +815,31 @@ export function buildQuinqueMesh(quinqueId, modeIdx = 0, level = 1, modId = 'non
 
   // Modül çipi yuva kristali
   if (mod.color !== null) {
-    const chip = new THREE.Mesh(octGeo(0.07), new THREE.MeshBasicMaterial({ color: mod.color }));
-    chip.position.set(0, 0.1, 0.22);
+    const chipMat = new THREE.MeshBasicMaterial({ color: mod.color });
+    ownedExtra.push(chipMat);
+    const chip = new THREE.Mesh(octGeo(0.065), chipMat);
+    if (quinqueId === 'kajiri') chip.position.set(0, 0.16, 0.12);
+    else chip.position.set(0, 0.1, 0.22);
     g.add(chip);
   }
 
-  g.userData = { chainPivots, coreMeshes, ownedMaterials: [steel, dark, wrap, edge, ...ownedExtra] };
+  g.userData = { quinqueId, chainPivots, coreMeshes, drillPivot, ownedMaterials: [steel, dark, wrap, edge, ...ownedExtra] };
   return g;
 }
 
-export function animateQuinque(group, time, attackTimer) {
+export function animateQuinque(group, time, attackTimer, opts = null) {
   if (!group || !group.visible || !group.userData) return;
-  const { chainPivots } = group.userData;
+  const { chainPivots, drillPivot } = group.userData;
+  if (drillPivot) {
+    const dt = opts && typeof opts.dt === 'number' ? Math.max(0, Math.min(0.1, opts.dt)) : 0.016;
+    const boost = opts && typeof opts.spinBoost === 'number' && opts.spinBoost > 0
+      ? opts.spinBoost
+      : (attackTimer > 0 ? 1.0 : 0);
+    const speed = 2.4 + boost * 16.5;
+    drillPivot.rotation.y = (drillPivot.rotation.y + dt * speed) % (Math.PI * 200);
+  }
   if (chainPivots && chainPivots.length > 0) {
-    const atk = attackTimer > 0 ? Math.sin((attackTimer / 0.34) * Math.PI) : 0;
+    const atk = attackTimer > 0 ? Math.sin(Math.min(1, attackTimer / 0.34) * Math.PI) : 0;
     const amp = 0.12 + atk * 0.38;
     for (let i = 0; i < chainPivots.length; i++) {
       chainPivots[i].rotation.y = Math.sin(time * (8 + atk * 10) - i * 0.65) * amp;

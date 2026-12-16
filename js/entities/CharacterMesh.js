@@ -124,6 +124,298 @@ function _buildHairStyleGeos(style) {
   return { cap, locks };
 }
 
+
+// ==================== v3.3 Keyframe Animasyon Motoru ====================
+const _TAU = Math.PI * 2;
+function _wrapAngle(a) {
+  return ((((a + Math.PI) % _TAU) + _TAU) % _TAU) - Math.PI;
+}
+function _ease(t, kind) {
+  if (kind === 'in') return t * t;
+  if (kind === 'out') { const k = 1 - t; return 1 - k * k * k; }
+  if (kind === 'inOut') return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) * 0.5;
+  return t;
+}
+const _NEUTRAL = {
+  body: [0, 0, 0],
+  bodyY: 0,
+  torso: [0, 0, 0],
+  head: [0, 0, 0],
+  rArm: [0, 0, -0.10],
+  rFore: -0.18,
+  lArm: [0, 0, 0.10],
+  lFore: -0.18,
+  rLeg: [0, 0, 0],
+  rShin: 0,
+  lLeg: [0, 0, 0],
+  lShin: 0,
+  hand: [0, 0, 0],
+  tailBack: 0.08,
+};
+
+export const ANIM_DURATIONS = {
+  sword_1: 0.34,
+  sword_2: 0.34,
+  sword_3: 0.42,
+  heavy_slam: 0.48,
+  spin_360: 0.52,
+  lance_1: 0.36,
+  lance_2: 0.36,
+  lance_3: 0.44,
+  lance_skill: 0.52,
+  narukami_bolt: 0.36,
+  kajiri_shot: 0.34,
+  kajiri_recoil: 0.52,
+  kajiri_pad: 0.44,
+  kajiri_barrage: 0.95,
+  twin_1: 0.28,
+  twin_2: 0.28,
+  twin_3: 0.38,
+  whip_1: 0.36,
+  whip_2: 0.36,
+  whip_3: 0.44,
+  ranged_shot: 0.32,
+  kagune_rinkaku_1: 0.34,
+  kagune_rinkaku_2: 0.34,
+  kagune_rinkaku_3: 0.42,
+  kagune_rinkaku_skill: 0.54,
+  kagune_ukaku_1: 0.30,
+  kagune_ukaku_2: 0.30,
+  kagune_ukaku_3: 0.38,
+  kagune_ukaku_skill: 0.50,
+  kagune_koukaku_skill: 0.52,
+  kagune_bikaku_skill: 0.52,
+  finisher: 0.68,
+};
+
+// Beklenti (anticipation) -> Patlama (snap) -> Takip (follow-through)
+export const ANIM_CLIPS = {
+  sword_1: [
+    { t: 0.0, ease: 'in', p: { body: [0.08, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.8, -0.3, -0.25], rFore: -0.45, lArm: [-0.35, 0.2, 0.2], hand: [0.1, 0, -0.25] } },
+    { t: 0.26, ease: 'out', p: { body: [0.14, -0.48, 0.04], torso: [0.06, -0.24, 0], head: [0, 0.45, 0], rArm: [-1.85, -0.68, -0.68], rFore: -0.65, lArm: [-0.72, -0.35, 0.32], hand: [0.22, -0.2, -0.45] } },
+    { t: 0.52, ease: 'inOut', p: { body: [0.22, 0.52, -0.05], torso: [0.12, 0.26, 0], head: [0, -0.42, 0], rArm: [-1.05, 0.92, 0.28], rFore: -0.20, lArm: [0.32, 0.28, 0.42], hand: [0.35, 0.28, 0.35] } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0.08, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.25, 0.12, -0.10], rFore: -0.22, lArm: [0, 0, 0.10], hand: [0, 0, 0] } },
+  ],
+  sword_2: [
+    { t: 0.0, ease: 'in', p: { body: [0.14, 0.38, -0.03], torso: [0.06, 0.18, 0], head: [0, -0.32, 0], rArm: [-1.05, 0.78, 0.24], rFore: -0.32, lArm: [0.18, 0.2, 0.32], hand: [0.25, 0.2, 0.3] } },
+    { t: 0.24, ease: 'out', p: { body: [0.16, 0.54, -0.04], torso: [0.08, 0.26, 0], head: [0, -0.46, 0], rArm: [-0.95, 1.02, 0.36], rFore: -0.58, lArm: [0.35, 0.32, 0.38], hand: [0.28, 0.32, 0.48] } },
+    { t: 0.52, ease: 'inOut', p: { body: [0.20, -0.54, 0.05], torso: [0.10, -0.26, 0], head: [0, 0.46, 0], rArm: [-1.72, -0.78, -0.62], rFore: -0.18, lArm: [-0.75, -0.35, 0.28], hand: [0.18, -0.26, -0.42] } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, -0.06, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.22, -0.08, -0.10], rFore: -0.22, lArm: [0, 0, 0.10], hand: [0, 0, 0] } },
+  ],
+  sword_3: [
+    { t: 0.0, ease: 'in', p: { body: [0.04, -0.28, 0], bodyY: 0, torso: [-0.08, -0.14, 0], head: [0, 0.22, 0], rArm: [-1.45, -0.25, -0.32], rFore: -0.42, lArm: [-0.85, 0, 0.28], hand: [0, 0, 0], rLeg: [0.22, 0, -0.08], rShin: 0.25, lLeg: [-0.24, 0, 0.08], lShin: 0.20 } },
+    { t: 0.28, ease: 'out', p: { body: [-0.14, -0.34, 0], bodyY: 0.22, torso: [-0.20, -0.18, 0], head: [0.12, 0.28, 0], rArm: [-2.55, 0.08, -0.18], rFore: -0.48, lArm: [-1.55, -0.22, 0.26], hand: [-0.15, 0, -0.12], rLeg: [0.35, 0, -0.10], rShin: 0.42, lLeg: [-0.36, 0, 0.10], lShin: 0.28 } },
+    { t: 0.56, ease: 'inOut', p: { body: [0.36, 0.42, -0.04], bodyY: -0.08, torso: [0.22, 0.24, 0], head: [-0.18, -0.34, 0], rArm: [-0.52, 0.56, 0.14], rFore: -0.14, lArm: [0.46, 0.28, 0.42], hand: [0.42, 0.12, 0.18], rLeg: [-0.46, 0, -0.12], rShin: 0.36, lLeg: [0.44, 0, 0.12], lShin: 0.22 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.20, 0, -0.10], rFore: -0.20, lArm: [0, 0, 0.10], hand: [0, 0, 0], rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0 } },
+  ],
+  heavy_slam: [
+    { t: 0.0, ease: 'in', p: { body: [0.12, 0, 0], bodyY: -0.04, torso: [0.05, 0, 0], head: [0, 0, 0], rArm: [-1.1, 0, -0.28], rFore: -0.5, lArm: [-1.0, 0, 0.28], lFore: -0.5, hand: [0, 0, 0], rLeg: [0.2, 0, -0.14], rShin: 0.32, lLeg: [-0.22, 0, 0.14], lShin: 0.32, tailBack: 0.16 } },
+    { t: 0.34, ease: 'out', p: { body: [-0.22, -0.22, 0], bodyY: 0.34, torso: [-0.28, -0.16, 0], head: [0.16, 0.18, 0], rArm: [-2.68, 0.14, -0.16], rFore: -0.36, lArm: [-2.42, -0.18, 0.18], lFore: -0.42, hand: [-0.2, 0, 0], rLeg: [0.42, 0, -0.16], rShin: 0.56, lLeg: [-0.45, 0, 0.16], lShin: 0.44, tailBack: 0.38 } },
+    { t: 0.58, ease: 'inOut', p: { body: [0.46, 0.26, 0], bodyY: -0.18, torso: [0.30, 0.18, 0], head: [-0.24, -0.20, 0], rArm: [-0.36, 0.34, 0.08], rFore: -0.12, lArm: [0.38, 0.22, 0.46], lFore: -0.28, hand: [0.55, 0, 0.1], rLeg: [-0.56, 0, -0.18], rShin: 0.62, lLeg: [0.54, 0, 0.18], lShin: 0.36, tailBack: 0.55 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.15, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], lFore: -0.18, hand: [0, 0, 0], rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0, tailBack: 0.10 } },
+  ],
+  spin_360: [
+    { t: 0.0, ease: 'in', p: { body: [0.12, 0, 0], bodyY: 0, torso: [0.08, 0, 0], rArm: [-1.1, -0.5, -0.75], rFore: -0.35, lArm: [-0.6, 0.3, 0.65], hand: [0.25, 0, -0.4], rLeg: [-0.2, 0, -0.18], rShin: 0.28, lLeg: [0.22, 0, 0.18], lShin: 0.28, tailBack: 0.22 } },
+    { t: 0.20, ease: 'out', p: { body: [0.20, -0.62, 0.06], bodyY: -0.06, torso: [0.14, -0.24, 0], rArm: [-1.32, -0.95, -1.18], rFore: -0.18, lArm: [-0.82, -0.25, 0.95], hand: [0.35, 0, -0.65], rLeg: [-0.28, 0, -0.22], rShin: 0.36, lLeg: [0.28, 0, 0.22], lShin: 0.36, tailBack: 0.42 } },
+    { t: 0.68, ease: 'inOut', p: { body: [0.22, _TAU + 0.12, -0.06], bodyY: 0.06, torso: [0.16, 0.24, 0], rArm: [-1.42, 0.68, -1.25], rFore: -0.14, lArm: [-0.72, 0.45, 1.05], hand: [0.38, 0, 0.45], rLeg: [-0.32, 0, -0.20], rShin: 0.28, lLeg: [0.32, 0, 0.20], lShin: 0.28, tailBack: 0.62 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.08, _TAU, 0], bodyY: 0, torso: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], hand: [0, 0, 0], rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0, tailBack: 0.12 } },
+  ],
+  lance_1: [
+    { t: 0.0, ease: 'in', p: { body: [0.10, -0.22, 0], torso: [0.04, -0.12, 0], head: [0, 0.18, 0], rArm: [-0.4, -0.2, -0.22], rFore: -0.78, lArm: [-0.85, -0.18, 0.18], hand: [0.55, 0, 0] } },
+    { t: 0.28, ease: 'out', p: { body: [0.06, -0.58, 0], torso: [0.0, -0.26, 0], head: [0, 0.52, 0], rArm: [0.42, -0.35, -0.35], rFore: -1.18, lArm: [-1.18, -0.32, 0.22], hand: [0.45, 0, 0] } },
+    { t: 0.52, ease: 'inOut', p: { body: [0.32, 0.26, 0], torso: [0.18, 0.20, 0], head: [-0.14, -0.24, 0], rArm: [-1.42, 0.18, -0.14], rFore: -0.08, lArm: [0.55, 0.22, 0.42], hand: [0.85, 0, 0] } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.22, 0, -0.10], rFore: -0.22, lArm: [0, 0, 0.10], hand: [0, 0, 0] } },
+  ],
+  lance_2: [
+    { t: 0.0, ease: 'in', p: { body: [0.14, 0.12, 0], torso: [0.06, 0.08, 0], head: [0, -0.1, 0], rArm: [-0.95, 0.1, -0.24], rFore: -0.52, lArm: [-0.6, 0, 0.28], hand: [0.55, 0, 0] } },
+    { t: 0.26, ease: 'out', p: { body: [0.10, -0.52, 0], torso: [0.04, -0.24, 0], head: [0, 0.46, 0], rArm: [-0.65, -0.68, -0.62], rFore: -0.82, lArm: [-0.95, -0.22, 0.25], hand: [0.52, 0, -0.35] } },
+    { t: 0.52, ease: 'inOut', p: { body: [0.28, 0.42, 0], torso: [0.16, 0.24, 0], head: [-0.12, -0.36, 0], rArm: [-1.32, 0.72, 0.12], rFore: -0.12, lArm: [0.42, 0.24, 0.42], hand: [0.68, 0, 0.35] } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.20, lArm: [0, 0, 0.10], hand: [0, 0, 0] } },
+  ],
+  lance_3: [
+    { t: 0.0, ease: 'in', p: { body: [0.08, -0.3, 0], bodyY: 0, torso: [0, -0.14, 0], head: [0, 0.28, 0], rArm: [0.15, -0.25, -0.32], rFore: -0.95, lArm: [-1.0, -0.2, 0.25], hand: [0.5, 0, 0], rLeg: [0.3, 0, -0.14], rShin: 0.32, lLeg: [-0.3, 0, 0.14], lShin: 0.34 } },
+    { t: 0.30, ease: 'out', p: { body: [0.14, -0.72, 0], bodyY: -0.10, torso: [0.08, -0.30, 0], head: [0, 0.64, 0], rArm: [0.58, -0.38, -0.38], rFore: -1.32, lArm: [-1.35, -0.34, 0.26], hand: [0.45, 0, 0], rLeg: [0.48, 0, -0.18], rShin: 0.48, lLeg: [-0.48, 0, 0.18], lShin: 0.48 } },
+    { t: 0.56, ease: 'inOut', p: { body: [0.48, 0.36, 0], bodyY: -0.12, torso: [0.26, 0.24, 0], head: [-0.26, -0.32, 0], rArm: [-1.62, 0.22, -0.08], rFore: -0.04, lArm: [0.78, 0.28, 0.46], hand: [1.02, 0, 0], rLeg: [-0.58, 0, -0.14], rShin: 0.42, lLeg: [0.62, 0, 0.14], lShin: 0.20 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.18, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], hand: [0, 0, 0], rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0 } },
+  ],
+  lance_skill: [
+    { t: 0.0, ease: 'in', p: { body: [0.10, -0.4, 0], bodyY: -0.06, torso: [0.06, -0.2, 0], head: [0, 0.36, 0], rArm: [0.35, -0.3, -0.36], rFore: -1.1, lArm: [-1.2, -0.2, 0.24], hand: [0.55, 0, 0], rLeg: [0.42, 0, -0.16], rShin: 0.45, lLeg: [-0.42, 0, 0.16], lShin: 0.45, tailBack: 0.24 } },
+    { t: 0.34, ease: 'out', p: { body: [0.16, -0.78, 0], bodyY: -0.16, torso: [0.10, -0.32, 0], head: [-0.08, 0.70, 0], rArm: [0.68, -0.42, -0.40], rFore: -1.36, lArm: [-1.42, -0.32, 0.28], hand: [0.42, 0, 0], rLeg: [0.58, 0, -0.20], rShin: 0.62, lLeg: [-0.56, 0, 0.20], lShin: 0.56, tailBack: 0.38 } },
+    { t: 0.58, ease: 'inOut', p: { body: [0.52, 0.38, 0], bodyY: -0.10, torso: [0.28, 0.26, 0], head: [-0.30, -0.34, 0], rArm: [-1.66, 0.24, -0.06], rFore: -0.04, lArm: [0.85, 0.30, 0.52], hand: [1.08, 0, 0], rLeg: [-0.64, 0, -0.16], rShin: 0.44, lLeg: [0.68, 0, 0.16], lShin: 0.18, tailBack: 0.58 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.18, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], hand: [0, 0, 0], rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0, tailBack: 0.12 } },
+  ],
+  narukami_bolt: [
+    { t: 0.0, ease: 'in', p: { body: [0.04, -0.24, 0], torso: [0, -0.12, 0], head: [0, 0.22, 0], rArm: [-0.95, -0.35, -0.35], rFore: -0.65, lArm: [-0.55, 0.1, 0.28], hand: [0.45, 0, 0] } },
+    { t: 0.22, ease: 'out', p: { body: [-0.08, -0.46, 0], torso: [-0.08, -0.22, 0], head: [0.06, 0.42, 0], rArm: [-1.35, -0.48, -0.48], rFore: -0.92, lArm: [-1.05, -0.15, 0.34], hand: [0.55, 0, -0.18] } },
+    { t: 0.46, ease: 'inOut', p: { body: [0.18, 0.24, 0], torso: [0.10, 0.16, 0], head: [-0.10, -0.20, 0], rArm: [-1.52, 0.08, -0.08], rFore: -0.06, lArm: [0.35, 0.25, 0.52], hand: [1.18, 0, 0] } },
+    { t: 1.0, ease: 'linear', p: { body: [0.04, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.25, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], hand: [0, 0, 0] } },
+  ],
+  // Kajiri (-Y ekseni önkol boyunca: rArm.x = -1.52 öne nişan alır)
+  kajiri_shot: [
+    { t: 0.0, ease: 'in', p: { body: [0.06, -0.18, 0], torso: [0.04, -0.10, 0], head: [0, 0.16, 0], rArm: [-1.15, 0.05, -0.18], rFore: -0.24, lArm: [-0.55, 0.15, 0.30], lFore: -0.42 } },
+    { t: 0.22, ease: 'out', p: { body: [0.12, -0.24, 0], torso: [0.06, -0.12, 0], head: [-0.04, 0.22, 0], rArm: [-1.54, 0.14, -0.12], rFore: -0.04, lArm: [-0.88, -0.35, 0.22], lFore: -0.58 } },
+    { t: 0.44, ease: 'inOut', p: { body: [-0.08, -0.34, 0.03], torso: [-0.10, -0.18, 0], head: [0.06, 0.30, 0], rArm: [-1.74, 0.06, -0.16], rFore: -0.22, lArm: [0.18, 0.22, 0.44], lFore: -0.36 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.04, -0.04, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.35, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], lFore: -0.18 } },
+  ],
+  kajiri_recoil: [
+    { t: 0.0, ease: 'in', p: { body: [0.18, -0.28, 0], bodyY: -0.06, torso: [0.10, -0.14, 0], head: [-0.08, 0.24, 0], rArm: [-1.45, 0.14, -0.12], rFore: -0.08, lArm: [-0.95, -0.38, 0.18], lFore: -0.62, rLeg: [0.36, 0, -0.16], rShin: 0.42, lLeg: [-0.38, 0, 0.16], lShin: 0.34, tailBack: 0.22 } },
+    { t: 0.24, ease: 'out', p: { body: [0.24, -0.22, 0], bodyY: -0.10, torso: [0.14, -0.10, 0], head: [-0.10, 0.18, 0], rArm: [-1.56, 0.16, -0.10], rFore: -0.04, lArm: [-1.10, -0.45, 0.12], lFore: -0.52, rLeg: [0.44, 0, -0.18], rShin: 0.48, lLeg: [-0.44, 0, 0.18], lShin: 0.38, tailBack: 0.30 } },
+    { t: 0.56, ease: 'inOut', p: { body: [-0.32, -0.42, 0.05], bodyY: 0.16, torso: [-0.22, -0.20, 0], head: [0.22, 0.36, 0], rArm: [-1.92, -0.05, -0.24], rFore: -0.30, lArm: [0.42, 0.28, 0.58], lFore: -0.26, rLeg: [-0.42, 0, -0.18], rShin: 0.28, lLeg: [0.46, 0, 0.18], lShin: 0.52, tailBack: 0.52 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.35, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], lFore: -0.18, rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0, tailBack: 0.12 } },
+  ],
+  kajiri_pad: [
+    { t: 0.0, ease: 'in', p: { body: [0.08, -0.14, 0], bodyY: 0, torso: [0.04, -0.08, 0], head: [0, 0.12, 0], rArm: [-0.95, 0, -0.16], rFore: -0.25, lArm: [-0.4, 0.1, 0.25], rLeg: [0.2, 0, -0.12], rShin: 0.22, lLeg: [-0.2, 0, 0.12], lShin: 0.22 } },
+    { t: 0.32, ease: 'out', p: { body: [0.34, -0.24, 0], bodyY: -0.16, torso: [0.20, -0.12, 0], head: [-0.14, 0.20, 0], rArm: [-1.05, 0.12, -0.14], rFore: -0.10, lArm: [0.32, 0.22, 0.44], rLeg: [0.42, 0, -0.16], rShin: 0.56, lLeg: [-0.46, 0, 0.16], lShin: 0.48 } },
+    { t: 0.62, ease: 'inOut', p: { body: [0.16, -0.12, 0], bodyY: -0.06, torso: [0.08, -0.06, 0], head: [-0.06, 0.10, 0], rArm: [-1.32, 0.08, -0.14], rFore: -0.08, lArm: [0.12, 0.12, 0.32], rLeg: [0.24, 0, -0.12], rShin: 0.28, lLeg: [-0.26, 0, 0.12], lShin: 0.24 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.04, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.30, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0 } },
+  ],
+  kajiri_barrage: [
+    { t: 0.0, ease: 'out', p: { body: [0.16, -0.26, 0], bodyY: -0.08, torso: [0.08, -0.14, 0], head: [-0.08, 0.22, 0], rArm: [-1.42, 0.14, -0.12], rFore: -0.10, lArm: [-0.95, -0.38, 0.20], lFore: -0.58, rLeg: [0.38, 0, -0.18], rShin: 0.42, lLeg: [-0.40, 0, 0.18], lShin: 0.36, tailBack: 0.24 } },
+    { t: 0.14, ease: 'linear', p: { body: [0.22, -0.32, 0], bodyY: -0.14, torso: [0.12, -0.16, 0], head: [-0.10, 0.28, 0], rArm: [-1.54, 0.16, -0.10], rFore: -0.04, lArm: [-1.06, -0.46, 0.14], lFore: -0.62, rLeg: [0.46, 0, -0.22], rShin: 0.50, lLeg: [-0.48, 0, 0.22], lShin: 0.42, tailBack: 0.36 } },
+    { t: 0.86, ease: 'inOut', p: { body: [0.20, -0.32, 0], bodyY: -0.14, torso: [0.10, -0.16, 0], head: [-0.10, 0.28, 0], rArm: [-1.54, 0.16, -0.10], rFore: -0.04, lArm: [-1.06, -0.46, 0.14], lFore: -0.62, rLeg: [0.46, 0, -0.22], rShin: 0.50, lLeg: [-0.48, 0, 0.22], lShin: 0.42, tailBack: 0.36 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.04, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.32, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], lFore: -0.18, rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0, tailBack: 0.10 } },
+  ],
+  twin_1: [
+    { t: 0.0, ease: 'in', p: { body: [0.14, -0.32, 0], torso: [0.08, -0.16, 0], head: [0, 0.28, 0], rArm: [-1.1, -0.6, -0.55], rFore: -0.45, lArm: [-0.6, 0.4, 0.45], lFore: -0.6 } },
+    { t: 0.28, ease: 'out', p: { body: [0.22, -0.48, 0], torso: [0.12, -0.22, 0], head: [0, 0.42, 0], rArm: [-1.55, -0.82, -0.78], rFore: -0.55, lArm: [-0.4, 0.55, 0.62], lFore: -0.72 } },
+    { t: 0.56, ease: 'inOut', p: { body: [0.28, 0.46, 0], torso: [0.16, 0.24, 0], head: [0, -0.40, 0], rArm: [-1.05, 0.92, 0.28], rFore: -0.22, lArm: [-0.95, 0.25, 0.48], lFore: -0.45 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.08, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.20, lArm: [-0.2, 0, 0.10], lFore: -0.20 } },
+  ],
+  twin_2: [
+    { t: 0.0, ease: 'in', p: { body: [0.14, 0.32, 0], torso: [0.08, 0.16, 0], head: [0, -0.28, 0], rArm: [-0.6, -0.4, -0.45], rFore: -0.6, lArm: [-1.1, 0.6, 0.55], lFore: -0.45 } },
+    { t: 0.28, ease: 'out', p: { body: [0.22, 0.48, 0], torso: [0.12, 0.22, 0], head: [0, -0.42, 0], rArm: [-0.4, -0.55, -0.62], rFore: -0.72, lArm: [-1.55, 0.82, 0.78], lFore: -0.55 } },
+    { t: 0.56, ease: 'inOut', p: { body: [0.28, -0.46, 0], torso: [0.16, -0.24, 0], head: [0, 0.40, 0], rArm: [-0.95, -0.25, -0.48], rFore: -0.45, lArm: [-1.05, -0.92, -0.28], lFore: -0.22 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.08, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.20, lArm: [-0.2, 0, 0.10], lFore: -0.20 } },
+  ],
+  twin_3: [
+    { t: 0.0, ease: 'in', p: { body: [0.16, 0, 0], bodyY: 0, torso: [0.10, 0, 0], rArm: [-1.25, 0.72, 0.36], rFore: -0.65, lArm: [-1.25, -0.72, -0.36], lFore: -0.65 } },
+    { t: 0.28, ease: 'out', p: { body: [0.28, 0, 0], bodyY: -0.10, torso: [0.18, 0, 0], rArm: [-1.45, 0.96, 0.44], rFore: -0.82, lArm: [-1.45, -0.96, -0.44], lFore: -0.82 } },
+    { t: 0.56, ease: 'inOut', p: { body: [0.12, 0, 0], bodyY: 0.08, torso: [-0.08, 0, 0], rArm: [-1.20, -0.92, -1.05], rFore: -0.16, lArm: [-1.20, 0.92, 1.05], lFore: -0.16 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0, 0], bodyY: 0, torso: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.20, lArm: [-0.2, 0, 0.10], lFore: -0.20 } },
+  ],
+  whip_1: [
+    { t: 0.0, ease: 'in', p: { body: [0.06, -0.28, 0], torso: [0, -0.14, 0], head: [0, 0.24, 0], rArm: [-0.8, -0.45, -0.55], rFore: -0.55, lArm: [-0.3, 0.2, 0.35] } },
+    { t: 0.26, ease: 'out', p: { body: [0.10, -0.64, 0.06], torso: [0.04, -0.28, 0], head: [0, 0.56, 0], rArm: [-1.25, -1.05, -0.95], rFore: -0.45, lArm: [-0.65, -0.25, 0.48] } },
+    { t: 0.52, ease: 'inOut', p: { body: [0.22, 0.56, -0.06], torso: [0.14, 0.26, 0], head: [0, -0.48, 0], rArm: [-1.38, 0.88, -0.22], rFore: -0.10, lArm: [0.42, 0.32, 0.62] } },
+    { t: 1.0, ease: 'linear', p: { body: [0.04, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10] } },
+  ],
+  whip_2: [
+    { t: 0.0, ease: 'in', p: { body: [0.10, 0.38, -0.04], torso: [0.06, 0.18, 0], head: [0, -0.32, 0], rArm: [-1.1, 0.72, 0.20], rFore: -0.42, lArm: [0.2, 0.25, 0.45] } },
+    { t: 0.26, ease: 'out', p: { body: [0.14, 0.62, -0.06], torso: [0.08, 0.28, 0], head: [0, -0.54, 0], rArm: [-0.95, 1.08, 0.36], rFore: -0.62, lArm: [0.42, 0.36, 0.55] } },
+    { t: 0.52, ease: 'inOut', p: { body: [0.18, -0.58, 0.06], torso: [0.10, -0.26, 0], head: [0, 0.50, 0], rArm: [-1.52, -0.98, -0.92], rFore: -0.10, lArm: [-0.72, -0.28, 0.48] } },
+    { t: 1.0, ease: 'linear', p: { body: [0.04, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10] } },
+  ],
+  whip_3: [
+    { t: 0.0, ease: 'in', p: { body: [-0.04, -0.22, 0], bodyY: 0, torso: [-0.08, -0.12, 0], head: [0, 0.20, 0], rArm: [-1.75, -0.35, -0.55], rFore: -0.45, lArm: [-0.85, 0, 0.48], tailBack: 0.20 } },
+    { t: 0.30, ease: 'out', p: { body: [-0.20, -0.38, 0], bodyY: 0.16, torso: [-0.22, -0.20, 0], head: [0.14, 0.32, 0], rArm: [-2.62, -0.22, -0.42], rFore: -0.32, lArm: [-1.35, 0.15, 0.65], tailBack: 0.36 } },
+    { t: 0.54, ease: 'inOut', p: { body: [0.36, 0.44, 0], bodyY: -0.10, torso: [0.24, 0.24, 0], head: [-0.20, -0.36, 0], rArm: [-0.62, 0.62, -0.15], rFore: -0.08, lArm: [0.55, 0.32, 0.68], tailBack: 0.54 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.04, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], tailBack: 0.10 } },
+  ],
+  ranged_shot: [
+    { t: 0.0, ease: 'in', p: { body: [0.06, -0.24, 0], torso: [0, -0.12, 0], head: [0, 0.22, 0], rArm: [-0.65, 0.12, -0.18], rFore: -0.82, lArm: [-0.85, -0.42, 0.18], lFore: -0.78, hand: [1.15, 0, 0] } },
+    { t: 0.22, ease: 'out', p: { body: [0.10, -0.30, 0], torso: [0.04, -0.14, 0], head: [0, 0.28, 0], rArm: [-0.78, 0.18, -0.16], rFore: -0.72, lArm: [-1.05, -0.52, 0.14], lFore: -0.68, hand: [1.38, 0, 0] } },
+    { t: 0.46, ease: 'inOut', p: { body: [-0.06, -0.34, 0], torso: [-0.08, -0.16, 0], head: [0.05, 0.30, 0], rArm: [-0.95, 0.14, -0.18], rFore: -0.92, lArm: [-1.18, -0.48, 0.16], lFore: -0.82, hand: [1.15, 0, 0] } },
+    { t: 1.0, ease: 'linear', p: { body: [0.04, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], lFore: -0.18, hand: [0, 0, 0] } },
+  ],
+  kagune_rinkaku_1: [
+    { t: 0.0, ease: 'in', p: { body: [0.16, -0.18, 0], torso: [0.08, -0.10, 0], head: [-0.06, 0.16, 0], rArm: [-0.85, -0.35, -0.45], rFore: -0.65, lArm: [-0.45, 0.2, 0.45], lFore: -0.55 } },
+    { t: 0.26, ease: 'out', p: { body: [0.22, -0.42, 0], torso: [0.12, -0.22, 0], head: [-0.08, 0.38, 0], rArm: [-1.35, -0.65, -0.72], rFore: -0.78, lArm: [-0.35, 0.35, 0.62], lFore: -0.65 } },
+    { t: 0.54, ease: 'inOut', p: { body: [0.34, 0.42, 0], torso: [0.20, 0.24, 0], head: [-0.18, -0.36, 0], rArm: [-1.12, 0.82, 0.25], rFore: -0.25, lArm: [0.45, 0.28, 0.55], lFore: -0.35 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.10, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.18, lArm: [-0.2, 0, 0.10], lFore: -0.18 } },
+  ],
+  kagune_rinkaku_2: [
+    { t: 0.0, ease: 'in', p: { body: [0.16, 0.22, 0], torso: [0.08, 0.12, 0], head: [-0.06, -0.18, 0], rArm: [-0.45, -0.2, -0.45], rFore: -0.55, lArm: [-0.85, 0.35, 0.45], lFore: -0.65 } },
+    { t: 0.26, ease: 'out', p: { body: [0.22, 0.44, 0], torso: [0.12, 0.22, 0], head: [-0.08, -0.38, 0], rArm: [-0.35, -0.35, -0.62], rFore: -0.65, lArm: [-1.35, 0.65, 0.72], lFore: -0.78 } },
+    { t: 0.54, ease: 'inOut', p: { body: [0.34, -0.42, 0], torso: [0.20, -0.24, 0], head: [-0.18, 0.36, 0], rArm: [0.45, -0.28, -0.55], rFore: -0.35, lArm: [-1.12, -0.82, -0.25], lFore: -0.25 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.10, 0, 0], torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.18, lArm: [-0.2, 0, 0.10], lFore: -0.18 } },
+  ],
+  kagune_rinkaku_3: [
+    { t: 0.0, ease: 'in', p: { body: [0.10, 0, 0], bodyY: 0, torso: [-0.06, 0, 0], rArm: [-1.05, 0.25, -0.45], rFore: -0.68, lArm: [-1.05, -0.25, 0.45], lFore: -0.68 } },
+    { t: 0.28, ease: 'out', p: { body: [-0.16, 0, 0], bodyY: 0.14, torso: [-0.22, 0, 0], rArm: [-1.42, -0.52, -0.98], rFore: -0.55, lArm: [-1.42, 0.52, 0.98], lFore: -0.55 } },
+    { t: 0.56, ease: 'inOut', p: { body: [0.42, 0, 0], bodyY: -0.10, torso: [0.28, 0, 0], rArm: [-1.05, 0.78, 0.22], rFore: -0.28, lArm: [-1.05, -0.78, -0.22], lFore: -0.28 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.10, 0, 0], bodyY: 0, torso: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.18, lArm: [-0.2, 0, 0.10], lFore: -0.18 } },
+  ],
+  kagune_rinkaku_skill: [
+    { t: 0.0, ease: 'in', p: { body: [0.18, 0, 0], bodyY: -0.08, torso: [0.12, 0, 0], head: [-0.10, 0, 0], rArm: [-0.95, 0.52, -0.35], rFore: -0.82, lArm: [-0.95, -0.52, 0.35], lFore: -0.82, rLeg: [0.34, 0, -0.16], rShin: 0.44, lLeg: [-0.34, 0, 0.16], lShin: 0.44, tailBack: 0.22 } },
+    { t: 0.30, ease: 'out', p: { body: [-0.28, 0, 0], bodyY: 0.24, torso: [-0.30, 0, 0], head: [-0.24, 0, 0], rArm: [-1.58, -0.68, -1.24], rFore: -0.45, lArm: [-1.58, 0.68, 1.24], lFore: -0.45, rLeg: [0.42, 0, -0.20], rShin: 0.52, lLeg: [-0.42, 0, 0.20], lShin: 0.52, tailBack: 0.42 } },
+    { t: 0.56, ease: 'inOut', p: { body: [0.46, 0, 0], bodyY: -0.16, torso: [0.32, 0, 0], head: [-0.22, 0, 0], rArm: [-1.18, 0.58, 0.12], rFore: -0.32, lArm: [-1.18, -0.58, -0.12], lFore: -0.32, rLeg: [-0.52, 0, -0.20], rShin: 0.56, lLeg: [0.52, 0, 0.20], lShin: 0.34, tailBack: 0.62 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.08, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.18, lArm: [-0.2, 0, 0.10], lFore: -0.18, rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0, tailBack: 0.12 } },
+  ],
+  kagune_ukaku_1: [
+    { t: 0.0, ease: 'in', p: { body: [0.22, -0.22, 0], torso: [0.12, -0.12, 0], rArm: [-0.8, -0.5, -0.55], rFore: -0.45, lArm: [0.3, 0.2, 0.55] } },
+    { t: 0.24, ease: 'out', p: { body: [0.28, -0.44, 0], torso: [0.14, -0.20, 0], rArm: [-1.35, -0.78, -0.82], rFore: -0.62, lArm: [0.55, 0.25, 0.68] } },
+    { t: 0.52, ease: 'inOut', p: { body: [0.34, 0.42, 0], torso: [0.18, 0.22, 0], rArm: [-1.15, 0.85, 0.25], rFore: -0.18, lArm: [-0.55, -0.2, 0.42] } },
+    { t: 1.0, ease: 'linear', p: { body: [0.10, 0, 0], torso: [0, 0, 0], rArm: [-0.2, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10] } },
+  ],
+  kagune_ukaku_2: [
+    { t: 0.0, ease: 'in', p: { body: [0.22, 0.24, 0], torso: [0.12, 0.12, 0], rArm: [0.3, -0.2, -0.55], lArm: [-0.8, 0.5, 0.55], lFore: -0.45 } },
+    { t: 0.24, ease: 'out', p: { body: [0.28, 0.44, 0], torso: [0.14, 0.20, 0], rArm: [0.55, -0.25, -0.68], lArm: [-1.35, 0.78, 0.82], lFore: -0.62 } },
+    { t: 0.52, ease: 'inOut', p: { body: [0.34, -0.42, 0], torso: [0.18, -0.22, 0], rArm: [-0.55, 0.2, -0.42], lArm: [-1.15, -0.85, -0.25], lFore: -0.18 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.10, 0, 0], torso: [0, 0, 0], rArm: [0, 0, -0.10], lArm: [-0.2, 0, 0.10], lFore: -0.18 } },
+  ],
+  kagune_ukaku_3: [
+    { t: 0.0, ease: 'in', p: { body: [0.14, 0, 0], bodyY: 0, torso: [0, 0, 0], rArm: [-1.1, 0.4, 0.2], rFore: -0.6, lArm: [-1.1, -0.4, -0.2], lFore: -0.6 } },
+    { t: 0.28, ease: 'out', p: { body: [-0.14, 0, 0], bodyY: 0.18, torso: [-0.18, 0, 0], rArm: [-1.4, -0.65, -1.1], rFore: -0.25, lArm: [-1.4, 0.65, 1.1], lFore: -0.25 } },
+    { t: 0.56, ease: 'inOut', p: { body: [0.22, 0, 0], bodyY: 0.04, torso: [0.12, 0, 0], rArm: [0.42, -0.35, -0.78], rFore: -0.18, lArm: [0.42, 0.35, 0.78], lFore: -0.18 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.08, 0, 0], bodyY: 0, torso: [0, 0, 0], rArm: [-0.15, 0, -0.10], rFore: -0.18, lArm: [-0.15, 0, 0.10], lFore: -0.18 } },
+  ],
+  kagune_ukaku_skill: [
+    { t: 0.0, ease: 'in', p: { body: [0.18, 0, 0], bodyY: -0.06, torso: [0.10, 0, 0], head: [0, 0, 0], rArm: [-1.2, 0.62, 0.32], rFore: -0.78, lArm: [-1.2, -0.62, -0.32], lFore: -0.78, tailBack: 0.20 } },
+    { t: 0.30, ease: 'out', p: { body: [-0.26, 0, 0], bodyY: 0.28, torso: [-0.26, 0, 0], head: [-0.18, 0, 0], rArm: [-1.35, -0.82, -1.32], rFore: -0.22, lArm: [-1.35, 0.82, 1.32], lFore: -0.22, tailBack: 0.55 } },
+    { t: 0.62, ease: 'inOut', p: { body: [-0.18, 0, 0], bodyY: 0.16, torso: [-0.16, 0, 0], head: [-0.10, 0, 0], rArm: [0.35, -0.45, -1.05], rFore: -0.18, lArm: [0.35, 0.45, 1.05], lFore: -0.18, tailBack: 0.46 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.15, 0, -0.10], rFore: -0.18, lArm: [-0.15, 0, 0.10], lFore: -0.18, tailBack: 0.12 } },
+  ],
+  kagune_koukaku_skill: [
+    { t: 0.0, ease: 'in', p: { body: [0.12, -0.2, 0], bodyY: -0.06, torso: [0.06, -0.1, 0], head: [0, 0.16, 0], rArm: [-1.15, 0.52, -0.22], rFore: -0.88, lArm: [-0.85, -0.42, 0.24], lFore: -0.82, rLeg: [0.28, 0, -0.18], rShin: 0.38, lLeg: [-0.28, 0, 0.18], lShin: 0.38, tailBack: 0.20 } },
+    { t: 0.32, ease: 'out', p: { body: [0.24, -0.34, 0], bodyY: -0.18, torso: [0.16, -0.18, 0], head: [-0.12, 0.28, 0], rArm: [-1.32, 0.85, 0.18], rFore: -1.08, lArm: [-1.05, -0.65, -0.10], lFore: -0.95, rLeg: [0.46, 0, -0.24], rShin: 0.58, lLeg: [-0.46, 0, 0.24], lShin: 0.58, tailBack: 0.30 } },
+    { t: 0.58, ease: 'inOut', p: { body: [0.06, 0.22, 0], bodyY: 0.04, torso: [-0.12, 0.14, 0], head: [0.06, -0.16, 0], rArm: [-1.35, -0.78, -0.98], rFore: -0.20, lArm: [-1.15, 0.72, 0.92], lFore: -0.25, rLeg: [-0.42, 0, -0.24], rShin: 0.34, lLeg: [0.42, 0, 0.24], lShin: 0.34, tailBack: 0.58 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.18, 0, -0.10], rFore: -0.18, lArm: [-0.18, 0, 0.10], lFore: -0.18, rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0, tailBack: 0.12 } },
+  ],
+  kagune_bikaku_skill: [
+    { t: 0.0, ease: 'in', p: { body: [0.16, 0, 0], bodyY: 0, torso: [0.10, 0, 0], rArm: [-0.9, -0.5, -0.75], rFore: -0.35, lArm: [-0.8, 0.4, 0.72], rLeg: [-0.22, 0, -0.18], rShin: 0.30, lLeg: [0.22, 0, 0.18], lShin: 0.30, tailBack: 0.26 } },
+    { t: 0.22, ease: 'out', p: { body: [0.28, -0.58, 0.06], bodyY: -0.10, torso: [0.18, -0.24, 0], rArm: [-1.15, -0.88, -1.08], rFore: -0.22, lArm: [-0.95, 0.32, 0.95], rLeg: [-0.34, 0, -0.24], rShin: 0.42, lLeg: [0.34, 0, 0.24], lShin: 0.42, tailBack: 0.45 } },
+    { t: 0.70, ease: 'inOut', p: { body: [0.24, _TAU + 0.14, -0.06], bodyY: 0.10, torso: [0.14, 0.22, 0], rArm: [-1.25, 0.75, -1.12], rFore: -0.16, lArm: [-0.92, 0.55, 1.05], rLeg: [-0.30, 0, -0.20], rShin: 0.26, lLeg: [0.30, 0, 0.20], lShin: 0.26, tailBack: 0.65 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, _TAU, 0], bodyY: 0, torso: [0, 0, 0], rArm: [-0.18, 0, -0.10], rFore: -0.18, lArm: [-0.18, 0, 0.10], rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0, tailBack: 0.12 } },
+  ],
+  finisher: [
+    { t: 0.0, ease: 'in', p: { body: [0.22, -0.45, 0], bodyY: -0.12, torso: [0.14, -0.22, 0], head: [-0.10, 0.38, 0], rArm: [-1.45, -0.75, -0.85], rFore: -0.55, lArm: [-0.85, -0.3, 0.42], lFore: -0.62, hand: [0.25, 0, -0.35], rLeg: [0.42, 0, -0.18], rShin: 0.48, lLeg: [-0.46, 0, 0.18], lShin: 0.46, tailBack: 0.32 } },
+    { t: 0.26, ease: 'out', p: { body: [0.30, 0.58, -0.05], bodyY: 0.08, torso: [0.18, 0.26, 0], head: [-0.12, -0.48, 0], rArm: [-1.05, 0.96, 0.32], rFore: -0.18, lArm: [0.42, 0.32, 0.58], lFore: -0.28, hand: [0.42, 0.28, 0.42], rLeg: [-0.48, 0, -0.18], rShin: 0.36, lLeg: [0.48, 0, 0.18], lShin: 0.26, tailBack: 0.54 } },
+    { t: 0.50, ease: 'out', p: { body: [-0.26, -0.22, 0], bodyY: 0.42, torso: [-0.28, -0.18, 0], head: [0.18, 0.20, 0], rArm: [-2.68, 0.12, -0.22], rFore: -0.32, lArm: [-2.28, -0.22, 0.32], lFore: -0.38, hand: [-0.18, 0, 0], rLeg: [0.48, 0, -0.16], rShin: 0.62, lLeg: [-0.48, 0, 0.16], lShin: 0.42, tailBack: 0.62 } },
+    { t: 0.72, ease: 'inOut', p: { body: [0.48, 0.36, 0], bodyY: -0.18, torso: [0.30, 0.22, 0], head: [-0.26, -0.30, 0], rArm: [-0.38, 0.44, 0.12], rFore: -0.10, lArm: [0.58, 0.32, 0.62], lFore: -0.22, hand: [0.62, 0, 0.14], rLeg: [-0.60, 0, -0.20], rShin: 0.64, lLeg: [0.60, 0, 0.20], lShin: 0.28, tailBack: 0.68 } },
+    { t: 1.0, ease: 'linear', p: { body: [0.06, 0, 0], bodyY: 0, torso: [0, 0, 0], head: [0, 0, 0], rArm: [-0.18, 0, -0.10], rFore: -0.18, lArm: [0, 0, 0.10], lFore: -0.18, hand: [0, 0, 0], rLeg: [0, 0, 0], rShin: 0, lLeg: [0, 0, 0], lShin: 0, tailBack: 0.12 } },
+  ],
+};
+
+function _sampleClip(clip, u) {
+  const c = Math.max(0, Math.min(1, u));
+  let a = clip[0];
+  let b = clip[clip.length - 1];
+  for (let i = 0; i < clip.length - 1; i++) {
+    if (c >= clip[i].t && c <= clip[i + 1].t) {
+      a = clip[i];
+      b = clip[i + 1];
+      break;
+    }
+  }
+  const span = Math.max(0.0001, b.t - a.t);
+  const k = _ease(Math.max(0, Math.min(1, (c - a.t) / span)), a.ease || 'linear');
+  const out = {};
+  const keys = new Set([...Object.keys(a.p), ...Object.keys(b.p)]);
+  for (const key of keys) {
+    const va = a.p[key] !== undefined ? a.p[key] : _NEUTRAL[key];
+    const vb = b.p[key] !== undefined ? b.p[key] : _NEUTRAL[key];
+    if (Array.isArray(va)) {
+      const len = va.length;
+      const arr = new Array(len);
+      for (let j = 0; j < len; j++) arr[j] = va[j] + (vb[j] - va[j]) * k;
+      out[key] = arr;
+    } else {
+      out[key] = va + (vb - va) * k;
+    }
+  }
+  return out;
+}
+
 export class CharacterRig {
   constructor(opts = {}) {
     this.faction = opts.faction || 'ghoul';
@@ -155,6 +447,7 @@ export class CharacterRig {
     this.scannerHighlight = false;
     this.hitFlashTimer = 0;
     this.walkCycle = 0;
+    this.anim = null;
 
     this.kaguneMesh = null;
     this.kaguneParent = this.body;
@@ -921,6 +1214,22 @@ export class CharacterRig {
     }
   }
 
+  playAnim(name, duration) {
+    const clip = ANIM_CLIPS[name];
+    if (!clip) return false;
+    const dur = Math.max(0.08, duration || ANIM_DURATIONS[name] || 0.36);
+    const spinBoost = name === 'kajiri_barrage' ? 1.85 : name.startsWith('kajiri_') ? 1.25 : 0;
+    this.anim = { name, clip, time: 0, duration: dur, spinBoost };
+    return true;
+  }
+
+  stopAnim() {
+    if (this.anim) {
+      this.body.rotation.y = _wrapAngle(this.body.rotation.y);
+      this.anim = null;
+    }
+  }
+
   flashHit(colorHex = 0xff3b5c) {
     this.hitFlashTimer = 0.14;
     for (const m of this.materials) {
@@ -938,12 +1247,20 @@ export class CharacterRig {
     }
 
     if (state.isDead) {
+      this.stopAnim();
+      this.body.rotation.y = 0;
+      this.body.rotation.z = 0;
+      this.torso.rotation.set(0, 0, 0);
       this.body.rotation.x = Math.min(Math.PI * 0.48, this.body.rotation.x + dt * 5);
       this.body.position.y = Math.max(-0.35, this.body.position.y - dt * 1.6);
       return;
     }
 
     if (state.staggered || state.broken) {
+      this.stopAnim();
+      this.body.rotation.y = 0;
+      this.body.rotation.z = 0;
+      this.torso.rotation.set(0, 0, 0);
       this.body.rotation.x = state.broken ? 0.35 : -0.32;
       this.body.position.y = state.broken ? -0.28 : 0;
       this.rightArm.rotation.x = 0.4;
@@ -951,6 +1268,8 @@ export class CharacterRig {
       return;
     }
 
+    const decay = Math.min(1, dt * 14);
+    const keep = 1 - decay;
     const lean = state.isDashing ? 0.36 : this.archetype === 'leaper' ? 0.22 : state.speedRatio * 0.14;
     this.body.rotation.x = lean;
     const isMoving = state.speedRatio > 0.08;
@@ -968,53 +1287,115 @@ export class CharacterRig {
       this.leftForearm.rotation.x = -0.32;
       this.body.position.y = Math.abs(Math.cos(this.walkCycle)) * 0.055;
     } else {
-      this.rightLeg.rotation.x *= 0.8;
-      this.leftLeg.rotation.x *= 0.8;
-      this.rightShin.rotation.x *= 0.8;
-      this.leftShin.rotation.x *= 0.8;
-      this.rightArm.rotation.x *= 0.8;
-      this.leftArm.rotation.x *= 0.8;
-      this.rightForearm.rotation.x = -0.18;
-      this.leftForearm.rotation.x = -0.18;
-      this.body.position.y = Math.sin(time * 2.8) * 0.020;
+      this.rightLeg.rotation.x *= keep;
+      this.leftLeg.rotation.x *= keep;
+      this.rightShin.rotation.x *= keep;
+      this.leftShin.rotation.x *= keep;
+      this.rightArm.rotation.x *= keep;
+      this.leftArm.rotation.x *= keep;
+      this.rightForearm.rotation.x += (-0.18 - this.rightForearm.rotation.x) * decay;
+      this.leftForearm.rotation.x += (-0.18 - this.leftForearm.rotation.x) * decay;
+      const idleY = Math.sin(time * 2.8) * 0.020;
+      this.body.position.y += (idleY - this.body.position.y) * decay;
     }
 
     // Dinamik dalgalanan organik palto eteği (bel pivotu y=1.06)
     const flare = 0.05 + state.speedRatio * 0.22 + (state.isDashing ? 0.20 : 0) + Math.sin(time * 4.8) * 0.03;
     this.tailBack.rotation.x = flare;
 
+    let animState = null;
+    let clipSpin = 0;
+    const relaxUnused = (p) => {
+      if (!p || !p.body) { this.body.rotation.y *= keep; this.body.rotation.z *= keep; }
+      if (!p || !p.torso) { this.torso.rotation.x *= keep; this.torso.rotation.y *= keep; this.torso.rotation.z *= keep; }
+      if (!p || !p.head) { this.headGroup.rotation.x *= keep; this.headGroup.rotation.y *= keep; this.headGroup.rotation.z *= keep; }
+      if (!p || !p.rArm) { this.rightArm.rotation.y *= keep; this.rightArm.rotation.z += (-0.10 - this.rightArm.rotation.z) * decay; }
+      if (!p || !p.lArm) { this.leftArm.rotation.y *= keep; this.leftArm.rotation.z += (0.10 - this.leftArm.rotation.z) * decay; }
+      if (!p || !p.hand) { this.handSocket.rotation.x *= keep; this.handSocket.rotation.y *= keep; this.handSocket.rotation.z *= keep; }
+      if (!p || !p.rLeg) { this.rightLeg.rotation.y *= keep; this.rightLeg.rotation.z *= keep; }
+      if (!p || !p.lLeg) { this.leftLeg.rotation.y *= keep; this.leftLeg.rotation.z *= keep; }
+      if (!p || p.tailBack === undefined) { this.tailLeft.rotation.z *= keep; this.tailRight.rotation.z *= keep; }
+    };
+
     if (state.isParrying) {
+      this.stopAnim();
+      relaxUnused(null);
       this.rightArm.rotation.x = -1.35;
       this.rightArm.rotation.y = 0.72;
       this.rightForearm.rotation.x = -0.85;
       this.leftArm.rotation.x = -1.05;
       this.torso.rotation.y = -0.25;
-    } else if (state.attackTimer > 0) {
+    } else if (this.anim) {
+      this.anim.time += dt;
+      if (this.anim.time >= this.anim.duration) {
+        this.body.rotation.y = _wrapAngle(this.body.rotation.y);
+        this.anim = null;
+        relaxUnused(null);
+      } else {
+        const prog = this.anim.time / this.anim.duration;
+        const p = _sampleClip(this.anim.clip, prog);
+        animState = { name: this.anim.name, progress: prog };
+        clipSpin = this.anim.spinBoost || 0;
+        relaxUnused(p);
+        if (p.body) { this.body.rotation.set(p.body[0], p.body[1], p.body[2]); }
+        if (p.bodyY !== undefined) this.body.position.y = p.bodyY;
+        if (p.torso) this.torso.rotation.set(p.torso[0], p.torso[1], p.torso[2]);
+        if (p.head) this.headGroup.rotation.set(p.head[0], p.head[1], p.head[2]);
+        if (p.rArm) this.rightArm.rotation.set(p.rArm[0], p.rArm[1], p.rArm[2]);
+        if (p.rFore !== undefined) this.rightForearm.rotation.x = p.rFore;
+        if (p.lArm) this.leftArm.rotation.set(p.lArm[0], p.lArm[1], p.lArm[2]);
+        if (p.lFore !== undefined) this.leftForearm.rotation.x = p.lFore;
+        if (p.hand) this.handSocket.rotation.set(p.hand[0], p.hand[1], p.hand[2]);
+        if (p.rLeg) this.rightLeg.rotation.set(p.rLeg[0], p.rLeg[1], p.rLeg[2]);
+        if (p.rShin !== undefined) this.rightShin.rotation.x = p.rShin;
+        if (p.lLeg) this.leftLeg.rotation.set(p.lLeg[0], p.lLeg[1], p.lLeg[2]);
+        if (p.lShin !== undefined) this.leftShin.rotation.x = p.lShin;
+        if (p.tailBack !== undefined) {
+          this.tailBack.rotation.x = Math.max(flare, p.tailBack);
+          const sideFlare = Math.max(0, p.tailBack - 0.14) * 0.42;
+          this.tailLeft.rotation.z = sideFlare;
+          this.tailRight.rotation.z = -sideFlare;
+        }
+        if (this.anim.name === 'kajiri_barrage' && prog > 0.10 && prog < 0.90) {
+          const vib = Math.sin(time * 52) * 0.042;
+          this.rightArm.rotation.x += vib;
+          this.torso.rotation.x -= vib * 0.35;
+        }
+      }
+    } else if (state.attackTimer > 0 && state.allowLegacyAttack !== false) {
+      relaxUnused({ rArm: true, lArm: true, torso: true });
+      this.rightArm.rotation.z += (-0.10 - this.rightArm.rotation.z) * decay;
+      this.leftArm.rotation.z += (0.10 - this.leftArm.rotation.z) * decay;
       const p = 1 - Math.min(1, state.attackTimer / 0.34);
       const swing = Math.sin(p * Math.PI);
       if (state.comboStep === 1) {
         this.rightArm.rotation.x = -1.2 - swing * 0.85;
         this.rightArm.rotation.y = -0.9 + swing * 2.0;
-        this.torso.rotation.y = 0.32 - swing * 0.64;
+        this.torso.rotation.y = 0.28 - swing * 0.56;
       } else if (state.comboStep === 2) {
         this.rightArm.rotation.x = -1.05 - swing * 0.9;
         this.rightArm.rotation.y = 0.9 - swing * 2.0;
-        this.torso.rotation.y = -0.32 + swing * 0.68;
+        this.torso.rotation.y = -0.28 + swing * 0.56;
       } else {
         this.rightArm.rotation.x = -2.2 + swing * 1.65;
         this.rightArm.rotation.y = -0.3 + swing * 1.1;
-        this.torso.rotation.y = swing * 0.78;
+        this.torso.rotation.y = swing * 0.36;
       }
       this.leftArm.rotation.x = this.quinqueOffhand ? -1.15 - swing * 0.9 : -0.45;
       this.rightForearm.rotation.x = -0.15;
     } else {
-      this.rightArm.rotation.y *= 0.78;
-      this.torso.rotation.y *= 0.8;
+      relaxUnused(null);
     }
 
-    if (this.armorMesh) this.armorMesh.rotation.y = this.torso.rotation.y;
-    if (this.kaguneMesh) animateKagune(this.kaguneMesh, time, state.attackTimer, isMoving);
-    if (this.quinqueMesh) animateQuinque(this.quinqueMesh, time, state.attackTimer);
+    if (this.armorMesh) {
+      this.armorMesh.rotation.y = this.torso.rotation.y;
+      this.armorMesh.rotation.x = this.torso.rotation.x * 0.5;
+    }
+    if (this.kaguneMesh) animateKagune(this.kaguneMesh, time, state.attackTimer, isMoving, animState);
+    if (this.quinqueMesh) {
+      const spinBoost = Math.max(state.spinBoost || 0, clipSpin, state.attackTimer > 0 ? 0.95 : 0);
+      animateQuinque(this.quinqueMesh, time, state.attackTimer, { dt, spinBoost });
+    }
   }
 
   dispose() {

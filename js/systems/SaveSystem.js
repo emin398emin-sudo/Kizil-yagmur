@@ -40,7 +40,7 @@ function migrateSlot(faction, slot) {
   }
 
   return {
-    version: 3.2,
+    version: 3.3,
     player: p,
     quest: q,
     updatedAt: slot.updatedAt || Date.now(),
@@ -100,7 +100,7 @@ export class SaveSystem {
 
   saveSlot(faction, playerData, questData) {
     this.data[faction] = {
-      version: 3.2,
+      version: 3.3,
       player: playerData,
       quest: questData,
       updatedAt: Date.now(),
@@ -116,7 +116,7 @@ export class SaveSystem {
   exportSave() {
     return JSON.stringify({
       app: 'tg_20bolge',
-      version: 3.2,
+      version: 3.3,
       exportedAt: Date.now(),
       data: this.data,
     });

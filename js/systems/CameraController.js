@@ -8,6 +8,7 @@ export class CameraController {
     this.distance = 6.8;
     this.photoDist = 5.4;
     this.targetFov = 60;
+    this.fovPunch = 0;
     this.shake = 0;
     this.sensitivity = 1.0;
     this.lockTarget = null;
@@ -26,6 +27,10 @@ export class CameraController {
     this.shake = Math.min(0.85, this.shake + amount);
   }
 
+  addFovPunch(delta) {
+    this.fovPunch = Math.max(-10, Math.min(12, this.fovPunch + delta));
+  }
+
   resetBehind(yaw) {
     this.yaw = yaw;
     this.pitch = 0.28;
@@ -38,6 +43,7 @@ export class CameraController {
     this.lockTarget = null;
     this.finisherTimer = 0;
     this.finisherTarget = null;
+    this.fovPunch = 0;
     this.currentPos.set(
       player.position.x - Math.sin(yaw) * this.distance,
       player.position.y + 3.8,
@@ -122,8 +128,14 @@ export class CameraController {
       this.camera.position.copy(this.currentPos);
       this.lookAt.set(midX, midY, midZ);
       this.camera.lookAt(this.lookAt);
-      if (Math.abs(this.camera.fov - 48) > 0.1) {
-        this.camera.fov += (48 - this.camera.fov) * Math.min(1, dt * 10);
+      if (Math.abs(this.fovPunch) > 0.01) {
+        this.fovPunch += (0 - this.fovPunch) * Math.min(1, dt * 8);
+      } else {
+        this.fovPunch = 0;
+      }
+      const finFov = Math.max(42, Math.min(62, 48 + this.fovPunch * 0.5));
+      if (Math.abs(this.camera.fov - finFov) > 0.08) {
+        this.camera.fov += (finFov - this.camera.fov) * Math.min(1, dt * 10);
         this.camera.updateProjectionMatrix();
       }
       if (this.finisherTimer <= 0) this.finisherTarget = null;
@@ -190,9 +202,15 @@ export class CameraController {
     }
     this.camera.lookAt(this.lookAt);
 
-    const desiredFov = player.dashTimer > 0 ? 70 : player.ultActive ? 65 : 60;
+    if (Math.abs(this.fovPunch) > 0.01) {
+      this.fovPunch += (0 - this.fovPunch) * Math.min(1, dt * 10);
+    } else {
+      this.fovPunch = 0;
+    }
+    const baseFov = player.dashTimer > 0 ? 70 : player.ultActive ? 65 : 60;
+    const desiredFov = Math.max(46, Math.min(78, baseFov + this.fovPunch));
     if (Math.abs(this.camera.fov - desiredFov) > 0.08) {
-      this.camera.fov += (desiredFov - this.camera.fov) * Math.min(1, dt * 10);
+      this.camera.fov += (desiredFov - this.camera.fov) * Math.min(1, dt * 12);
       this.camera.updateProjectionMatrix();
     }
   }

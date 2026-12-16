@@ -122,6 +122,7 @@ export class Player {
     this.scanCooldown = 0;
     this.companionCooldown = 0;
     this.finisherTimer = 0;
+    this.bracedTimer = 0;
     this.counterCritTimer = 0;
     this.combatSafeDisableTimer = 0;
     this.heartbeatTimer = 0;
@@ -489,6 +490,8 @@ export class Player {
     }
     this.yaw = Math.atan2(this.dashDir.x, this.dashDir.z);
     this.dashTimer = 0.22;
+    if (this.bracedTimer > 0) this.rig.stopAnim?.();
+    this.bracedTimer = 0;
     this.dashStrikeWindow = 0.32;
     const ref = this.hasPerk('refleks');
     this.invulnTimer = ref ? 0.44 : 0.36;
@@ -519,13 +522,20 @@ export class Player {
       this.addResonance(25);
       audio?.playPerfectDodge();
       combat?.spawnRing(this.position, 0x2fd6ff, 4.2);
+      combat?.spawnAfterimage?.(this, 0x2fd6ff, { opacity: 0.56, life: 0.26, lean: 0.34 });
       combat?.spawnFloatingText(this.position, 'MÜKEMMEL KAÇIŞ!', 'crit');
       return 'perfect';
     }
 
     audio?.playDash();
+    const dashCol = this.getCustomEnergyHex?.() ?? (this.faction === 'ghoul' ? 0xff2549 : 0x2fd6ff);
     combat?.spawnRing(this.position, this.faction === 'ghoul' ? 0xff2549 : 0x2fd6ff, 1.8);
+    combat?.spawnAfterimage?.(this, dashCol, { opacity: 0.34, life: 0.22, lean: 0.32 });
     return 'normal';
+  }
+
+  playAnim(name, duration) {
+    return this.rig?.playAnim?.(name, duration) || false;
   }
 
   addXp(amount, ui, audio) {
@@ -570,6 +580,8 @@ export class Player {
     this.dead = true;
     this.ultActive = false;
     this.parryTimer = 0;
+    this.bracedTimer = 0;
+    this.rig.stopAnim?.();
     this.rig.setArmorActive(false, this.getArmorTier());
   }
 
@@ -584,6 +596,8 @@ export class Player {
     this.medkits = this.maxMedkits;
     this.ultActive = false;
     this.parryTimer = 0;
+    this.bracedTimer = 0;
+    this.rig.stopAnim?.();
     this.parryCooldown = 0;
     this.perfectDodgeCd = 0;
     this.combatSafeDisableTimer = 0;
@@ -609,6 +623,7 @@ export class Player {
     this.scanCooldown = Math.max(0, this.scanCooldown - dt);
     this.companionCooldown = Math.max(0, this.companionCooldown - dt);
     this.finisherTimer = Math.max(0, this.finisherTimer - dt);
+    this.bracedTimer = Math.max(0, this.bracedTimer - dt);
     this.shieldBuffTimer = Math.max(0, this.shieldBuffTimer - dt);
     this.counterCritTimer = Math.max(0, this.counterCritTimer - dt);
     this.combatSafeDisableTimer = Math.max(0, this.combatSafeDisableTimer - dt);
@@ -660,6 +675,12 @@ export class Player {
       const moveWorld = input ? input.getWorldMove(camera.yaw) : new THREE.Vector3();
       if (this.finisherTimer > 0) {
         this.speedRatio = 0;
+      } else if (this.bracedTimer > 0 && this.dashTimer <= 0) {
+        this.speedRatio = 0;
+        if (moveWorld.lengthSq() > 0.002) {
+          const targetYaw = Math.atan2(moveWorld.x, moveWorld.z);
+          this.yaw = _lerpAngle(this.yaw, targetYaw, Math.min(1, dt * 10));
+        }
       } else if (this.dashTimer > 0) {
         this.dashTimer -= dt;
         this.dashStrikeWindow = 0.32;
@@ -715,6 +736,8 @@ export class Player {
       isDashing: this.dashTimer > 0,
       isDead: this.dead,
       isParrying: this.parryTimer > 0,
+      allowLegacyAttack: false,
+      spinBoost: this.bracedTimer > 0 ? 1.85 : 0,
     });
   }
 
