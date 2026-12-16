@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tg-20bolge-v3.0.1';
+const CACHE_NAME = 'tg-20bolge-v3.2';
 const LOCAL_ASSETS = [
   './',
   './index.html',
@@ -99,7 +99,7 @@ self.addEventListener('fetch', (event) => {
   // Yerel oyun dosyaları: 2500ms zaman aşımıyla ağ, aksi halde önbellek
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetchWithTimeout(req, 2500)
+      fetchWithTimeout(req, 8000)
         .then((res) => {
           if (res && res.ok) {
             const clone = res.clone();

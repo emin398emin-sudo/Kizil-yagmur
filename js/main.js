@@ -7,6 +7,7 @@ import {
   METRO_ZONE,
   TOWER_ZONE,
   ACHIEVEMENTS,
+  SECTORS,
 } from './config.js';
 import { CollisionWorld } from './world/Collision.js';
 import { buildWorld } from './world/WorldBuilder.js';
@@ -96,7 +97,20 @@ class Game {
       onRespawn: () => this.respawnPlayer(),
       onToggleLock: () => this.toggleLockOn(),
       onOpenQuests: () => { if (this.player) this.ui.openQuestsModal(this.player.faction, this.quests); },
+      onOpenPerks: () => {
+        if (!this.player) return;
+        this.ui.openPerksModal(this.player, (id) => {
+          const ok = this.player.applyPerk(id);
+          if (ok) {
+            this.audio.playQuest();
+            this.ui.toast('Yeni yetenek açıldı!');
+            this.saveProgress();
+          }
+          return ok;
+        });
+      },
       onOpenMap: () => this.openMap(),
+      onDialogueChoice: (choice) => this._applyDialogueChoice(choice),
       onDialogueEnd: () => { if (this.player && !this.player.dead) this.setState('playing'); },
       onSave: () => this.saveProgress(),
       onPreviewSync: (opts) => this.preview3d?.syncFromPlayer(this.player, opts),
@@ -127,20 +141,24 @@ class Game {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.28;
     const maxAniso = Math.min(4, this.renderer.capabilities?.getMaxAnisotropy?.() || 1);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x090c14);
-    this.scene.fog = new THREE.FogExp2(0x0b101d, 0.013);
+    this.scene.background = new THREE.Color(0x22304c);
+    this.scene.fog = new THREE.FogExp2(0x253452, 0.0082);
 
     this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / Math.max(1, window.innerHeight), 0.15, 520);
     this.cameraCtrl = new CameraController(this.camera);
 
-    this.hemiLight = new THREE.HemisphereLight(0x4c689e, 0x140d18, 1.0);
+    this.hemiLight = new THREE.HemisphereLight(0x8fb4f0, 0x3b344c, 1.55);
     this.scene.add(this.hemiLight);
 
-    this.moonLight = new THREE.DirectionalLight(0x9ec2ff, 1.35);
+    this.warmFill = new THREE.DirectionalLight(0xffbe88, 0.55);
+    this.warmFill.position.set(26, 22, 30);
+    this.scene.add(this.warmFill);
+
+    this.moonLight = new THREE.DirectionalLight(0xd8e8ff, 1.75);
     this.moonLight.position.set(-28, 48, -32);
     this.moonLight.castShadow = true;
     this.moonLight.shadow.camera.near = 4;
@@ -260,7 +278,7 @@ class Game {
         this.moonLight.shadow.map = null;
       }
     }
-    this.scene.fog.density = preset.fogDensity;
+    if (this.zone === 'surface') this.scene.fog.density = preset.fogDensity;
     this.weather.setQuality(preset.rainCount, preset.ripples);
     this.cameraCtrl.setSensitivity(this.settings.sensitivity);
     this.audio.setVolume(this.settings.volume);
@@ -326,8 +344,8 @@ class Game {
       this.ui.toast('Kızıl Kule içinde hızlı seyahat yapılamaz.');
       return;
     }
-    const qInfo = this.quests.getTrackerInfo(this.zone);
-    this.ui.openMapModal(this.minimap, this.player, this.enemies, qInfo.target, (lmId) => this.fastTravel(lmId));
+    const qInfo = this.quests.getTrackerInfo(this.zone, this.enemies, this.player);
+    this.ui.openMapModal(this.minimap, this.player, this.enemies, qInfo.target, (lmId) => this.fastTravel(lmId), this.quests?.activeSector?.id || null);
   }
 
   fastTravel(landmarkId) {
@@ -341,7 +359,7 @@ class Game {
       this.weather.recenter(this.player.position);
       this.cameraCtrl.snapTo(this.player, this.cameraCtrl.yaw);
     }
-    this.minimap.render(this.player, this.enemies, this.cameraCtrl.yaw, this.quests.getTrackerInfo(this.zone).target, { force: true, zone: this.zone, companion: this.companion });
+    this.minimap.render(this.player, this.enemies, this.cameraCtrl.yaw, this.quests.getTrackerInfo(this.zone, this.enemies, this.player).target, { force: true, zone: this.zone, companion: this.companion, activeSectorId: this.quests?.activeSector?.id || null });
     this.ui.toast(`Hızlı seyahat: ${lm.name}`);
     this.audio.playDash();
     this.setState('playing');
@@ -361,19 +379,20 @@ class Game {
     this.weather.setIndoors(indoors);
     this.audio.setIndoors(indoors);
     if (indoors && this.quests?.raid?.active) this.quests.endRaid(90);
+    if (indoors && this.quests?.activeSector) this.quests.activeSector = null;
 
     if (zone === 'metro') {
-      this.scene.background.setHex(0x090f18);
-      this.scene.fog.color.setHex(0x0c1624);
-      this.scene.fog.density = 0.018;
+      this.scene.background.setHex(0x162236);
+      this.scene.fog.color.setHex(0x1c2b42);
+      this.scene.fog.density = 0.013;
     } else if (zone === 'tower') {
-      this.scene.background.setHex(0x12060e);
-      this.scene.fog.color.setHex(0x1c0816);
-      this.scene.fog.density = 0.016;
+      this.scene.background.setHex(0x22101e);
+      this.scene.fog.color.setHex(0x2c1426);
+      this.scene.fog.density = 0.012;
     } else {
       const info = this.weather.getModeInfo();
       const preset = GRAPHICS_PRESETS[this.settings.graphics] || GRAPHICS_PRESETS.medium;
-      this.scene.background.setHex(info.id === 'blood_moon' ? 0x16050d : 0x090c14);
+      this.scene.background.setHex(info.id === 'blood_moon' ? 0x301222 : 0x22304c);
       this.scene.fog.color.setHex(info.fogColor);
       this.scene.fog.density = preset.fogDensity;
     }
@@ -458,7 +477,7 @@ class Game {
         bossId: `tower_boss_${w}`,
         name: `Kule Bekçisi • D${w}`,
         rank: w >= 6 ? 'SSS' : 'SS',
-        hp: Math.round(1200 + w * 480),
+        hp: Math.round(900 + w * 320),
         dmg: Math.round(24 + w * 5),
         speed: 5.8,
         scale: 1.32,
@@ -566,6 +585,7 @@ class Game {
     if (p.stats.towerBestWave >= 5) this.unlockAchievement('tower_5');
     if (p.stats.raidsWon >= 1) this.unlockAchievement('raid_defender');
     if (p.stats.propsBroken >= 8) this.unlockAchievement('vandal');
+    if ((p.capturedSectors?.length || 0) >= SECTORS.length) this.unlockAchievement('sector_master');
     if (p.faction === 'ghoul' && (p.ownedMasks.length >= 4 || p.ownedOutfits.length >= 4)) {
       this.unlockAchievement('collector');
     } else if (p.faction === 'ccg' && (p.ownedQuinques.length >= 4 || p.ownedOutfits.length >= 4)) {
@@ -585,6 +605,12 @@ class Game {
     this.weather.setIndoors(false);
     this.audio.setIndoors(false);
     this.audio.setMuffled(false);
+    const wInfo = this.weather.getModeInfo();
+    this.scene.background.setHex(wInfo.id === 'blood_moon' ? 0x301222 : 0x22304c);
+    this.scene.fog.color.setHex(wInfo.fogColor);
+    const preset = GRAPHICS_PRESETS[this.settings.graphics] || GRAPHICS_PRESETS.medium;
+    this.scene.fog.density = preset.fogDensity;
+    this.world.updateWaypoint(null, null, this.elapsed);
     this.setState('menu');
     this.ui.showMenu(this.save.getSlot('ghoul'), this.save.getSlot('ccg'));
   }
@@ -655,7 +681,7 @@ class Game {
 
     this.ui.showHud(faction);
     this.setState('playing');
-    this.minimap.render(this.player, this.enemies, this.cameraCtrl.yaw, this.quests.getTrackerInfo('surface').target, { force: true, zone: 'surface' });
+    this.minimap.render(this.player, this.enemies, this.cameraCtrl.yaw, this.quests.getTrackerInfo('surface', this.enemies, this.player).target, { force: true, zone: 'surface', activeSectorId: null });
     this.saveProgress();
     if (!slot) {
       this.ui.toast(faction === 'ghoul' ? "Anteiku'ya gidip Müdür Kenji ile konuş." : "CCG Şubesi'nde Başmüfettiş Kuroda ile görüş.");
@@ -674,6 +700,108 @@ class Game {
     if (r.xp) this.player.addXp(r.xp, this.ui, this.audio);
     this.audio.playQuest();
     if (r.label) this.ui.toast(r.label);
+  }
+
+  _applyDialogueChoice(choice) {
+    if (!this.player || !choice) return;
+    let moralityChanged = false;
+    const applyOne = (eff, val) => {
+      const n = Number(val || 0);
+      if (!eff || !n) return;
+      if (eff === 'morality') {
+        this.player.morality = (this.player.morality || 0) + n;
+        moralityChanged = true;
+      } else if (eff === 'rc') {
+        this.player.rcCells = Math.max(0, (this.player.rcCells || 0) + n);
+      } else if (eff === 'budget') {
+        this.player.budget = Math.max(0, (this.player.budget || 0) + n);
+      } else if (eff === 'threat') {
+        this.player.threatScore = Math.max(0, (this.player.threatScore || 0) + n);
+      }
+    };
+    applyOne(choice.effect, choice.value);
+    if (choice.secondEffect) applyOne(choice.secondEffect.effect, choice.secondEffect.value);
+    if (moralityChanged) this.player.recalcStats(false);
+    this.saveProgress();
+  }
+
+  _checkSectors() {
+    if (!this.player || !this.quests || this.zone !== 'surface') return;
+    const active = this.quests.activeSector;
+    if (active) {
+      let alive = 0;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (!e.dead && e.sectorId === active.id) alive += 1;
+      }
+      active.remaining = alive;
+      if (alive <= 0) {
+        const sec = SECTORS.find((s) => s.id === active.id);
+        this.quests.activeSector = null;
+        if (sec) {
+          if (!Array.isArray(this.player.capturedSectors)) this.player.capturedSectors = [];
+          if (!this.player.capturedSectors.includes(sec.id)) this.player.capturedSectors.push(sec.id);
+          const isGhoul = this.player.faction === 'ghoul';
+          this._grantReward({
+            rc: isGhoul ? sec.reward.rc : 0,
+            budget: isGhoul ? 0 : sec.reward.budget,
+            xp: sec.reward.xp,
+            label: `${sec.name} Ele Geçirildi! (-%5 İndirim)`,
+          });
+          this.checkAchievements();
+          this.saveProgress();
+        }
+      }
+      return;
+    }
+
+    if (this.quests.raid?.active) return;
+    const px = this.player.position.x;
+    const pz = this.player.position.z;
+    const capSet = new Set(this.player.capturedSectors || []);
+    for (let i = 0; i < SECTORS.length; i++) {
+      const sec = SECTORS[i];
+      if (capSet.has(sec.id)) continue;
+      if (Math.hypot(px - sec.x, pz - sec.z) > sec.radius) continue;
+
+      const isGhoul = this.player.faction === 'ghoul';
+      const preset = GRAPHICS_PRESETS[this.settings.graphics] || GRAPHICS_PRESETS.medium;
+      const lvl = this.player.level || 1;
+      this.quests.activeSector = { id: sec.id, name: sec.name, remaining: 3, total: 3 };
+      for (let k = 0; k < 3; k++) {
+        const ang = (k / 3) * Math.PI * 2 + 0.5;
+        let gx = Math.max(-100, Math.min(100, sec.x + Math.cos(ang) * 7.2));
+        let gz = Math.max(-100, Math.min(100, sec.z + Math.sin(ang) * 7.2));
+        if (this.collision.isPointBlocked(gx, gz, 0.9, 0)) {
+          gx = sec.x + Math.cos(ang + 1.0) * 5.0;
+          gz = sec.z + Math.sin(ang + 1.0) * 5.0;
+        }
+        const archetype = k === 0 ? (isGhoul ? 'shield' : 'leaper') : 'normal';
+        const rank = k < 2 ? 'A' : 'C';
+        const e = new Enemy(this.scene, {
+          faction: isGhoul ? 'ccg' : 'ghoul',
+          rc: archetype === 'shield' ? 'koukaku' : archetype === 'leaper' ? 'ukaku' : RC_LIST[(i + k) % RC_LIST.length],
+          archetype,
+          name: isGhoul
+            ? (archetype === 'shield' ? 'Bölge Kalkanlısı' : 'CCG Bölge Muhafızı')
+            : (archetype === 'leaper' ? 'Bölge Sıçrayıcısı' : 'Aogiri Bölge Nöbetçisi'),
+          rank,
+          hp: Math.round((k === 0 ? 185 : 150) + lvl * 14),
+          dmg: Math.round(14 + lvl * 1.4),
+          speed: archetype === 'shield' ? 3.9 : archetype === 'leaper' ? 5.4 : 4.7,
+          scale: k === 0 ? 1.1 : 1.04,
+          x: gx,
+          z: gz,
+          zone: 'surface',
+          sectorId: sec.id,
+        });
+        e.rig.setOutlineVisible(preset.outlines);
+        this.enemies.push(e);
+      }
+      this.audio.playSiren();
+      this.ui.toast(`BÖLGE ÇATIŞMASI: ${sec.name} — 3 muhafızı alt et!`);
+      break;
+    }
   }
 
   _populatePatrols() {
@@ -788,10 +916,12 @@ class Game {
     const px = this.player.position.x;
     const pz = this.player.position.z;
 
-    // Duruşu kırılmış boss bitirici
+    // Duruşu kırılmış herhangi bir düşman için bitirici
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
-      if (e.isBoss && !e.dead && e.brokenTimer > 0 && Math.hypot(e.position.x - px, e.position.z - pz) <= 4.5) {
+      if (e.dead || e.brokenTimer <= 0) continue;
+      if (this.player.faction === 'ccg' && e.faction === 'ccg') continue;
+      if (Math.hypot(e.position.x - px, e.position.z - pz) <= 4.5) {
         return { kind: 'finisher', boss: e, label: 'BİTİRİCİ UYGULA!' };
       }
     }
@@ -841,6 +971,7 @@ class Game {
         this.ui.els['settings-screen']?.classList.remove('active');
         this.ui.els['quests-screen']?.classList.remove('active');
         this.ui.els['map-screen']?.classList.remove('active');
+        this.ui.els['perks-screen']?.classList.remove('active');
         if (this.input.layoutEditMode) this.exitLayoutEdit();
         else this.setState('playing');
       }
@@ -849,6 +980,7 @@ class Game {
     if (!this.player || this.state !== 'playing') return;
 
     if (action === 'attack') this.combat.playerAttack();
+    else if (action === 'heavyAttack') this.combat.playerHeavyAttack();
     else if (action === 'skill') this.combat.playerSkill();
     else if (action === 'parry') this.player.tryParry(this.audio, this.combat);
     else if (action === 'dash') {
@@ -1014,13 +1146,26 @@ class Game {
 
       const scanActive = this.player.scanTimer > 0;
       let inCombat = false;
+      let nearbyParry = false;
+      let nearbyDodge = false;
+      let nearbyFinisher = false;
       for (let i = this.enemies.length - 1; i >= 0; i--) {
         const e = this.enemies[i];
         e.update(enemyDt, this.elapsed, this.player, this.enemies, this.collision, this.combat);
         if (scanActive !== this.lastScanActive || scanActive) {
           if (e.faction === 'ghoul') e.setScannerHighlight(scanActive);
         }
-        if (!e.dead && e.target === this.player) inCombat = true;
+        if (!e.dead) {
+          if (e.target === this.player) inCombat = true;
+          if (!(this.player.faction === 'ccg' && e.faction === 'ccg')) {
+            const ed = Math.hypot(e.position.x - this.player.position.x, e.position.z - this.player.position.z);
+            if (e.brokenTimer > 0 && ed <= 4.8) nearbyFinisher = true;
+            if (e.state === 'telegraph' && !e.isRanged && ed <= (e.isBoss ? 8.5 : 5.8)) {
+              if (e.isUnblockableAttack?.()) nearbyDodge = true;
+              else nearbyParry = true;
+            }
+          }
+        }
         if (e.dead && e.deathTimer > 2.2) {
           e.dispose();
           this.enemies.splice(i, 1);
@@ -1034,7 +1179,7 @@ class Game {
       this.weather.update(enemyDt, this.player.position, this.hemiLight, this.collision, (info) => {
         if (this.zone === 'surface') {
           this.world.setBloodMoon(info.id === 'blood_moon');
-          this.scene.background.setHex(info.id === 'blood_moon' ? 0x16050d : 0x090c14);
+          this.scene.background.setHex(info.id === 'blood_moon' ? 0x301222 : 0x22304c);
           this.scene.fog.color.setHex(info.fogColor);
           if (info.id === 'blood_moon') this.ui.toast('KANLI AY DOĞDU! (+%35 Ödül)');
         }
@@ -1045,6 +1190,25 @@ class Game {
         if (this.spawnTimer <= 0) {
           this.spawnTimer = 9;
           if (this.enemies.filter((e) => !e.isBoss && !e.isRaid).length < 9) this._populatePatrols();
+        }
+        // Kontrol bölgeleri & CCG sivil kurtarma
+        this._checkSectors();
+        if (this.player.faction === 'ccg' && Array.isArray(this.world.civilians)) {
+          const px = this.player.position.x;
+          const pz = this.player.position.z;
+          for (let i = 0; i < this.world.civilians.length; i++) {
+            const c = this.world.civilians[i];
+            if (!c.alive || c.fleeTimer <= 0) continue;
+            if (this.elapsed - (c.rescuedAt ?? -99) < 35) continue;
+            if (Math.hypot(c.x - px, c.z - pz) <= 3.5) {
+              c.rescuedAt = this.elapsed;
+              c.fleeTimer = 0;
+              this.player.budget += 45;
+              this.player.threatScore = (this.player.threatScore || 0) + 2;
+              this.audio.playHeal();
+              this.ui.toast('Sivil kurtarıldı! (+45 Bütçe, +2 Rütbe)');
+            }
+          }
         }
         // Dinamik bölge baskını
         if (this.quests && !this.quests.raid.active && this.quests.mainIndex >= 2) {
@@ -1064,7 +1228,13 @@ class Game {
         this.ui.showDead(this.player.faction);
       }
 
-      const qInfo = this.quests.getTrackerInfo(this.zone);
+      const qInfo = this.quests.getTrackerInfo(this.zone, this.enemies, this.player);
+      if (this.zone === 'surface') {
+        this.world.updateSectors(this.player.capturedSectors, this.quests.activeSector?.id || null, this.elapsed);
+        this.world.updateWaypoint(this.player.position, qInfo.target, this.elapsed, this.quests.activeSector ? 0xff2549 : 0xffd166);
+      } else {
+        this.world.updateWaypoint(null, null, this.elapsed);
+      }
       const interact = this._getInteractTarget();
       const nearestBoss = this.enemies.find((e) => e.isBoss && !e.dead && e.position.distanceTo(this.player.position) < 42) || null;
       const musicLevel = nearestBoss ? (nearestBoss.phase >= 2 ? 3 : 2) : inCombat ? 1 : 0;
@@ -1083,7 +1253,11 @@ class Game {
           zone: this.zone,
           weatherInfo: this.weather.getModeInfo(),
           raid: this.quests.raid,
+          activeSector: this.quests.activeSector,
           towerWave: this.quests.towerWave,
+          nearbyParry,
+          nearbyDodge,
+          nearbyFinisher,
         }
       );
       this.ui.updateEnemyTags(this.enemies, this.player, this.camera, this.cameraCtrl.lockTarget);
@@ -1091,6 +1265,7 @@ class Game {
         dt: rawDt,
         zone: this.zone,
         companion: this.companion,
+        activeSectorId: this.quests.activeSector?.id || null,
       });
     } else {
       this.audio.updateMusic(rawDt, 0);

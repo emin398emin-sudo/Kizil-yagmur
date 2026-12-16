@@ -8,7 +8,6 @@ export function buildMetroZone(parent, collision, maxAniso = 4) {
   const tileTex = createMetroTileTexture(maxAniso);
   const beacons = [];
 
-  // Zemin ve tavan
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(66, 38),
     createToonMaterial({ map: tileTex, color: 0xffffff })
@@ -19,14 +18,13 @@ export function buildMetroZone(parent, collision, maxAniso = 4) {
 
   const ceiling = new THREE.Mesh(
     new THREE.PlaneGeometry(66, 38),
-    createToonMaterial({ color: 0x0c101a })
+    createToonMaterial({ color: 0x222c40 })
   );
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = 9.5;
   parent.add(ceiling);
 
-  // Çevre duvarları
-  const wallMat = createToonMaterial({ color: 0x161b29 });
+  const wallMat = createToonMaterial({ color: 0x323e56 });
   const walls = [
     [0, -18.5, 66, 1.2],
     [0, 18.5, 66, 1.2],
@@ -40,8 +38,7 @@ export function buildMetroZone(parent, collision, maxAniso = 4) {
     parent.add(m);
   }
 
-  // Sarı/neon platform güvenlik şeritleri
-  const stripMat = new THREE.MeshBasicMaterial({ color: 0xffb703 });
+  const stripMat = new THREE.MeshBasicMaterial({ color: 0xffc436 });
   for (const sz of [-11.5, 11.5]) {
     const s = new THREE.Mesh(unitBox, stripMat);
     s.position.set(0, 0.03, sz);
@@ -49,9 +46,8 @@ export function buildMetroZone(parent, collision, maxAniso = 4) {
     parent.add(s);
   }
 
-  // Fayans kolonlar (çarpışmalı)
-  const colMat = createToonMaterial({ color: 0x222a3e });
-  const colGlow = new THREE.MeshBasicMaterial({ color: 0xff2549 });
+  const colMat = createToonMaterial({ color: 0x3e4c66 });
+  const colGlow = new THREE.MeshBasicMaterial({ color: 0xff3b5c });
   for (let x = -18; x <= 18; x += 12) {
     for (const z of [-7.5, 7.5]) {
       const col = new THREE.Mesh(unitBox, colMat);
@@ -66,9 +62,8 @@ export function buildMetroZone(parent, collision, maxAniso = 4) {
     }
   }
 
-  // Park edilmiş karanlık metro vagonu (kuzey rayı)
-  const carMat = createToonMaterial({ color: 0x10141f });
-  const winMat = new THREE.MeshBasicMaterial({ color: 0x2fd6ff });
+  const carMat = createToonMaterial({ color: 0x222c3e });
+  const winMat = new THREE.MeshBasicMaterial({ color: 0x5be0ff });
   for (let i = -1; i <= 1; i++) {
     const car = new THREE.Mesh(unitBox, carMat);
     car.position.set(i * 15.5, 1.9, -14.8);
@@ -81,8 +76,7 @@ export function buildMetroZone(parent, collision, maxAniso = 4) {
   }
   collision.addBox(0, -14.8, 46, 3.8, 4.0, true);
 
-  // Tavan neon lambaları
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xdbeeff });
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xeef6ff });
   for (let x = -22; x <= 22; x += 11) {
     const l = new THREE.Mesh(unitBox, lampMat);
     l.position.set(x, 9.1, 0);
@@ -90,10 +84,9 @@ export function buildMetroZone(parent, collision, maxAniso = 4) {
     parent.add(l);
   }
 
-  // Tabelalar
   const signA = new THREE.Mesh(
     new THREE.PlaneGeometry(8.5, 2.0),
-    new THREE.MeshBasicMaterial({ map: createNeonSignTexture('AOGİRİ DEPOSU', '#ff2549', '#1a060e') })
+    new THREE.MeshBasicMaterial({ map: createNeonSignTexture('AOGİRİ DEPOSU', '#ff3b5c', '#260b16') })
   );
   signA.position.set(31.6, 5.2, 0);
   signA.rotation.y = -Math.PI / 2;
@@ -101,20 +94,20 @@ export function buildMetroZone(parent, collision, maxAniso = 4) {
 
   const signExit = new THREE.Mesh(
     new THREE.PlaneGeometry(6.2, 1.5),
-    new THREE.MeshBasicMaterial({ map: createNeonSignTexture('ÇIKIŞ • 20. BÖLGE', '#2fd6ff', '#071824') })
+    new THREE.MeshBasicMaterial({ map: createNeonSignTexture('ÇIKIŞ • 20. BÖLGE', '#4ce0ff', '#0f283a') })
   );
   signExit.position.set(-31.6, 4.6, 0);
   signExit.rotation.y = Math.PI / 2;
   parent.add(signExit);
 
-  // İç mekan ışıkları
-  const l1 = new THREE.PointLight(0xff2549, 46, 38, 1.4);
+  const l1 = new THREE.PointLight(0xff4769, 72, 46, 1.25);
   l1.position.set(14, 7.2, 0);
-  const l2 = new THREE.PointLight(0x2fd6ff, 40, 36, 1.4);
+  const l2 = new THREE.PointLight(0x4ce0ff, 66, 44, 1.25);
   l2.position.set(-16, 7.2, 0);
-  parent.add(l1, l2);
+  const lMid = new THREE.PointLight(0x9ec5ff, 42, 42, 1.2);
+  lMid.position.set(0, 8.2, 2);
+  parent.add(l1, l2, lMid);
 
-  // Çıkış işareti
   beacons.push(_createInteractBeacon(parent, METRO_ZONE.exitX, METRO_ZONE.exitZ, 0x2fd6ff));
 
   return {
@@ -132,10 +125,9 @@ export function buildTowerZone(parent, collision) {
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const beacons = [];
 
-  // Sekizgen çatı / Kızıl Kule arenası
   const deck = new THREE.Mesh(
     new THREE.CylinderGeometry(24, 25, 1.2, 8),
-    createToonMaterial({ color: 0x181320 })
+    createToonMaterial({ color: 0x2e263c })
   );
   deck.position.y = -0.6;
   deck.receiveShadow = true;
@@ -143,7 +135,7 @@ export function buildTowerZone(parent, collision) {
 
   const ringOuter = new THREE.Mesh(
     new THREE.RingGeometry(18.5, 19.3, 32),
-    new THREE.MeshBasicMaterial({ color: 0xff2549, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0xff3b5c, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
   );
   ringOuter.rotation.x = -Math.PI / 2;
   ringOuter.position.y = 0.04;
@@ -151,15 +143,14 @@ export function buildTowerZone(parent, collision) {
 
   const ringInner = new THREE.Mesh(
     new THREE.RingGeometry(7.5, 7.9, 24),
-    new THREE.MeshBasicMaterial({ color: 0x2fd6ff, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0x4ce0ff, transparent: true, opacity: 0.52, side: THREE.DoubleSide })
   );
   ringInner.rotation.x = -Math.PI / 2;
   ringInner.position.y = 0.04;
   parent.add(ringInner);
 
-  // 8 köşe neon sütunu
-  const pMat = createToonMaterial({ color: 0x23172b });
-  const gMat = new THREE.MeshBasicMaterial({ color: 0xff2549 });
+  const pMat = createToonMaterial({ color: 0x3b2b4a });
+  const gMat = new THREE.MeshBasicMaterial({ color: 0xff3b5c });
   for (let i = 0; i < 8; i++) {
     const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
     const x = Math.cos(ang) * 21.5;
@@ -178,14 +169,16 @@ export function buildTowerZone(parent, collision) {
 
   const sign = new THREE.Mesh(
     new THREE.PlaneGeometry(10, 2.2),
-    new THREE.MeshBasicMaterial({ map: createNeonSignTexture('KIZIL KULE • ARENA', '#ff2549', '#1b040c') })
+    new THREE.MeshBasicMaterial({ map: createNeonSignTexture('KIZIL KULE • ARENA', '#ff3b5c', '#290c18') })
   );
   sign.position.set(0, 7.2, -21);
   parent.add(sign);
 
-  const topLight = new THREE.PointLight(0xff2549, 65, 55, 1.2);
+  const topLight = new THREE.PointLight(0xff5a7a, 95, 64, 1.15);
   topLight.position.set(0, 12, 0);
-  parent.add(topLight);
+  const rimLight = new THREE.PointLight(0x9ec5ff, 48, 56, 1.2);
+  rimLight.position.set(-10, 10, 12);
+  parent.add(topLight, rimLight);
 
   beacons.push(_createInteractBeacon(parent, TOWER_ZONE.exitX, TOWER_ZONE.exitZ, 0xffae34));
 

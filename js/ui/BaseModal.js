@@ -6,6 +6,10 @@ import {
   OUTFITS,
   HAIR_STYLES,
   HAIR_COLORS,
+  ARMOR_COLOR_PRESETS,
+  ENERGY_COLOR_PRESETS,
+  COLOR_COMBOS,
+  SECTORS,
   MASKS,
   QUINQUES,
   QUINQUE_MODS,
@@ -77,18 +81,22 @@ export class BaseModal {
     const isGhoul = p.faction === 'ghoul';
     const tr = getThreatRank(p.threatScore || 0);
 
+    const disc = Math.round(p.getDiscount() * 100);
+    const secCount = p.capturedSectors?.length || 0;
+    const secChip = `<span class="currency-chip">Bölge: ${secCount}/${SECTORS.length}</span>`;
+    const discChip = disc > 0 ? `<span class="currency-chip" style="color:#2ee59d">-%${disc}</span>` : '';
     if (isGhoul) {
-      const mLabel = p.morality > 0 ? 'Koruyucu' : p.morality < 0 ? 'Vahşi' : 'Dengeli';
+      const ms = p.getMoralityState();
       this.resEl.innerHTML = `
         <span class="currency-chip">RC: ${Math.round(p.rcCells)}</span>
         <span class="currency-chip">Açlık: %${Math.round(p.hunger)}</span>
         <span class="currency-chip">Tehdit: ${tr.rank}</span>
-        <span class="currency-chip">${mLabel} (${p.morality || 0})</span>
+        <span class="currency-chip">${ms.label} (${p.morality || 0})</span>
+        ${secChip}${discChip}
       `;
     } else {
       const kStr = RC_LIST.map((r) => `<span class="currency-chip" style="color:${RC_TYPES[r].hex}">${RC_TYPES[r].name[0]}: ${p.kakuhou[r] || 0}</span>`).join('');
-      const disc = Math.round(tr.discount * 100);
-      this.resEl.innerHTML = `<span class="currency-chip">Bütçe: ${Math.round(p.budget)}</span><span class="currency-chip">Rütbe: ${tr.rank}${disc > 0 ? ` (-%${disc})` : ''}</span>${kStr}`;
+      this.resEl.innerHTML = `<span class="currency-chip">Bütçe: ${Math.round(p.budget)}</span><span class="currency-chip">Rütbe: ${tr.rank}</span>${secChip}${discChip}${kStr}`;
     }
 
     const tabs = isGhoul
@@ -113,7 +121,13 @@ export class BaseModal {
   _renderGhoulTab(p) {
     if (this.activeTab === 0) {
       const free = p.hp < p.maxHp * 0.35;
-      const cost = free ? 0 : 15;
+      const cost = free ? 0 : p.applyDiscount(15);
+      const ms = p.getMoralityState();
+      const msBonus = ms.id === 'protector'
+        ? '+%10 Maks. Can, -%15 indirim'
+        : ms.id === 'feral'
+          ? '+%12 Hasar, +%15 RC düşüşü'
+          : '±3 ahlakta özel bonus açılır';
       this.contentEl.innerHTML = `
         <div class="item-grid">
           <div class="item-card">
@@ -128,6 +142,8 @@ export class BaseModal {
             <p>Özel Beceri: <strong>${RC_TYPES[p.rcType].skillName}</strong></p>
             ${p.getActiveChimeraRc() ? `<p class="small">Chimera: <strong>${RC_TYPES[p.getActiveChimeraRc()].name}</strong> (${RC_TYPES[p.getActiveChimeraRc()].chimeraDesc})</p>` : ''}
             <p class="small">Zırh Seviyesi: <strong>${p.getArmorTier() >= 2 ? 'Tam Kakuja' : 'Yarım Kakuja'}</strong></p>
+            <p class="small">Ahlak: <strong>${ms.label}</strong> (${msBonus})</p>
+            <p class="small">Açlık &lt; %30: -%12 Hız, +%10 Hasar (Öfke)</p>
             <p class="small">Üstünlük: Ukaku &gt; Bikaku &gt; Rinkaku &gt; Koukaku</p>
           </div>
         </div>
@@ -148,11 +164,12 @@ export class BaseModal {
       const tierHtml = KAGUNE_TIERS.map((t) => {
         const owned = p.kaguneTier >= t.tier;
         const isNext = p.kaguneTier === t.tier - 1;
+        const tCost = p.applyDiscount(t.cost);
         return `
           <div class="item-card ${p.kaguneTier === t.tier ? 'equipped' : ''}">
             <h4>${rc.name} — Evre ${t.numeral} <span class="badge ${owned ? 'emerald' : 'crimson'}">${owned ? 'AÇIK' : t.name}</span></h4>
             <p>${t.desc}</p>
-            <div class="item-cost">${owned ? 'Tamamlandı' : `${t.cost} RC Hücresi`}</div>
+            <div class="item-cost">${owned ? 'Tamamlandı' : `${tCost} RC Hücresi`}</div>
             ${isNext ? `<button class="btn crimson full" data-evolve="${t.tier}">Evre ${t.numeral}'ye Evrimleş</button>` : ''}
           </div>
         `;
@@ -175,6 +192,7 @@ export class BaseModal {
         }).join('')
         : `<p class="muted small">İkincil Chimera RC yuvası, <strong>Güçlendirme</strong> sekmesinden "Chimera Rezonansı" 1/3 açıldığında etkinleşir.</p>`;
 
+      const swapCost = p.applyDiscount(RC_SWAP_COST);
       const swapHtml = RC_LIST.map((r) => {
         const def = RC_TYPES[r];
         const isCur = p.rcType === r;
@@ -183,7 +201,7 @@ export class BaseModal {
             <h4>${def.name} <span class="badge ${isCur ? 'emerald' : 'crimson'}">${isCur ? 'AKTİF' : def.form}</span></h4>
             <p>${def.desc}</p>
             <p class="small">Beceri: <strong>${def.skillName}</strong></p>
-            <div class="item-cost">${isCur ? 'Mevcut RC tipin' : `${RC_SWAP_COST} RC (Evre korunur)`}</div>
+            <div class="item-cost">${isCur ? 'Mevcut RC tipin' : `${swapCost} RC (Evre korunur)`}</div>
             <button class="btn ${isCur ? 'ghost' : 'crimson'} full" data-swaprc="${r}" ${isCur ? 'disabled' : ''}>
               ${isCur ? 'Seçili' : 'RC Tipini Değiştir'}
             </button>
@@ -195,7 +213,7 @@ export class BaseModal {
         <div class="item-grid">${tierHtml}</div>
         <div class="section-divider">Chimera İkincil RC</div>
         ${chiUnlocked ? `<div class="item-grid">${chiHtml}</div>` : chiHtml}
-        <div class="section-divider">RC Tipi Değiştir (${RC_SWAP_COST} RC • Evren Korunur)</div>
+        <div class="section-divider">RC Tipi Değiştir (${swapCost} RC • Evren Korunur)</div>
         <div class="item-grid">${swapHtml}</div>
       `;
 
@@ -203,8 +221,9 @@ export class BaseModal {
         btn.addEventListener('click', () => {
           const tier = Number(btn.dataset.evolve);
           const def = KAGUNE_TIERS[tier - 1];
-          if (p.rcCells < def.cost) return this.hooks.onToast('Yetersiz RC Hücresi.');
-          p.rcCells -= def.cost;
+          const cost = p.applyDiscount(def.cost);
+          if (p.rcCells < cost) return this.hooks.onToast('Yetersiz RC Hücresi.');
+          p.rcCells -= cost;
           p.kaguneTier = tier;
           p.refreshVisuals();
           this.hooks.audio?.playTransform();
@@ -235,8 +254,9 @@ export class BaseModal {
         btn.addEventListener('click', () => {
           const nextRc = btn.dataset.swaprc;
           if (!RC_TYPES[nextRc] || p.rcType === nextRc) return;
-          if (p.rcCells < RC_SWAP_COST) return this.hooks.onToast('Yetersiz RC Hücresi.');
-          p.rcCells -= RC_SWAP_COST;
+          const cost = p.applyDiscount(RC_SWAP_COST);
+          if (p.rcCells < cost) return this.hooks.onToast('Yetersiz RC Hücresi.');
+          p.rcCells -= cost;
           p.rcType = nextRc;
           if (p.chimeraRc === nextRc) p.chimeraRc = null;
           p.recalcStats(false);
@@ -440,7 +460,7 @@ export class BaseModal {
     const outfitHtml = outfitList.map((o) => {
       const owned = p.ownedOutfits.includes(o.id);
       const eq = p.outfitId === o.id;
-      const cost = isGhoul ? o.cost : p.applyDiscount(o.cost);
+      const cost = p.applyDiscount(o.cost);
       return `
         <div class="item-card ${eq ? 'equipped' : ''}">
           <h4>${o.name} ${eq ? '<span class="badge emerald">GİYİLİ</span>' : ''}</h4>
@@ -463,6 +483,23 @@ export class BaseModal {
       return `<button class="swatch-btn ${eq ? 'active' : ''}" data-hcol="${hc.val}" title="${hc.name}" style="background:${hc.hex}"></button>`;
     }).join('');
 
+    const curPrimaryHex = typeof p.armorPrimary === 'number' ? `#${p.armorPrimary.toString(16).padStart(6, '0')}` : '#f2f5fa';
+    const curEnergyHex = typeof p.armorEnergy === 'number' ? `#${p.armorEnergy.toString(16).padStart(6, '0')}` : '#ff1e42';
+    const comboHtml = COLOR_COMBOS.map((c) => {
+      const eq = p.armorPrimary === c.primary && p.armorEnergy === c.energy;
+      const pHex = `#${c.primary.toString(16).padStart(6, '0')}`;
+      const eHex = `#${c.energy.toString(16).padStart(6, '0')}`;
+      return `<button class="btn ${eq ? 'primary' : 'ghost'} small-pill combo-pill" data-combo="${c.id}"><span class="combo-dot" style="background:${pHex}"></span><span class="combo-dot" style="background:${eHex}"></span>${c.name}</button>`;
+    }).join('');
+    const primarySwatchHtml = ARMOR_COLOR_PRESETS.map((c) => {
+      const eq = p.armorPrimary === c.val;
+      return `<button class="swatch-btn ${eq ? 'active' : ''}" data-aprimary="${c.val}" title="${c.name}" style="background:${c.hex}"></button>`;
+    }).join('');
+    const energySwatchHtml = ENERGY_COLOR_PRESETS.map((c) => {
+      const eq = p.armorEnergy === c.val;
+      return `<button class="swatch-btn ${eq ? 'active' : ''}" data-aenergy="${c.val}" title="${c.name}" style="background:${c.hex}"></button>`;
+    }).join('');
+
     let maskHtml = '';
     if (withMasks) {
       maskHtml = `
@@ -470,11 +507,12 @@ export class BaseModal {
         <div class="item-grid">${MASKS.map((m) => {
           const owned = p.ownedMasks.includes(m.id);
           const eq = p.maskId === m.id;
+          const mCost = p.applyDiscount(m.cost);
           return `
             <div class="item-card ${eq ? 'equipped' : ''}">
               <h4>${m.name} ${eq ? '<span class="badge emerald">TAKILI</span>' : ''}</h4>
               <p>${m.desc}</p>
-              <div class="item-cost">${owned ? 'Sahipsin' : `${m.cost} RC Hücresi`}</div>
+              <div class="item-cost">${owned ? 'Sahipsin' : `${mCost} RC Hücresi`}</div>
               <button class="btn ${owned ? 'ghost' : 'crimson'} full" data-mask="${m.id}" ${eq ? 'disabled' : ''}>
                 ${eq ? 'Takılı' : owned ? 'Tak' : 'Satın Al ve Tak'}
               </button>
@@ -490,6 +528,27 @@ export class BaseModal {
       <div class="section-divider">Saç Modeli ve Rengi (Ücretsiz)</div>
       <div class="hair-row">${hairStyleHtml}</div>
       <div class="swatch-row">${hairColorHtml}</div>
+      <div class="section-divider">Zırh &amp; Silah Renk Özelleştirme (Ücretsiz)</div>
+      <div class="color-custom-box">
+        <div class="combo-row">
+          ${comboHtml}
+          <button class="btn ghost small-pill" id="btn-reset-armor-colors">Varsayılan</button>
+        </div>
+        <div class="color-pick-group">
+          <span class="color-pick-lbl">Ana Zırh / Gövde</span>
+          <div class="swatch-row">
+            ${primarySwatchHtml}
+            <input type="color" id="pick-armor-primary" class="color-input" value="${curPrimaryHex}" title="Özel Ana Renk" />
+          </div>
+        </div>
+        <div class="color-pick-group">
+          <span class="color-pick-lbl">Enerji / Damar / Bıçak</span>
+          <div class="swatch-row">
+            ${energySwatchHtml}
+            <input type="color" id="pick-armor-energy" class="color-input" value="${curEnergyHex}" title="Özel Enerji Rengi" />
+          </div>
+        </div>
+      </div>
       ${maskHtml}
     `;
 
@@ -498,7 +557,7 @@ export class BaseModal {
         const o = outfitList.find((x) => x.id === btn.dataset.outfit);
         if (!o) return;
         if (!p.ownedOutfits.includes(o.id)) {
-          const cost = isGhoul ? o.cost : p.applyDiscount(o.cost);
+          const cost = p.applyDiscount(o.cost);
           const bal = isGhoul ? p.rcCells : p.budget;
           if (bal < cost) return this.hooks.onToast(`Yetersiz ${unit}.`);
           if (isGhoul) p.rcCells -= cost; else p.budget -= cost;
@@ -537,13 +596,90 @@ export class BaseModal {
       });
     });
 
+    this.contentEl.querySelectorAll('[data-combo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const c = COLOR_COMBOS.find((x) => x.id === btn.dataset.combo);
+        if (!c) return;
+        p.armorPrimary = c.primary;
+        p.armorEnergy = c.energy;
+        this.previewArmor = true;
+        p.refreshVisuals();
+        this.hooks.audio?.playClick();
+        this.hooks.onSave?.();
+        this._syncPreview();
+        this.render();
+      });
+    });
+
+    document.getElementById('btn-reset-armor-colors')?.addEventListener('click', () => {
+      p.armorPrimary = null;
+      p.armorEnergy = null;
+      p.refreshVisuals();
+      this.hooks.audio?.playClick();
+      this.hooks.onToast('Varsayılan renklere dönüldü.');
+      this.hooks.onSave?.();
+      this._syncPreview();
+      this.render();
+    });
+
+    this.contentEl.querySelectorAll('[data-aprimary]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        p.armorPrimary = Number(btn.dataset.aprimary);
+        this.previewArmor = true;
+        p.refreshVisuals();
+        this.hooks.audio?.playClick();
+        this.hooks.onSave?.();
+        this._syncPreview();
+        this.render();
+      });
+    });
+
+    this.contentEl.querySelectorAll('[data-aenergy]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        p.armorEnergy = Number(btn.dataset.aenergy);
+        p.refreshVisuals();
+        this.hooks.audio?.playClick();
+        this.hooks.onSave?.();
+        this._syncPreview();
+        this.render();
+      });
+    });
+
+    const pickPrimary = document.getElementById('pick-armor-primary');
+    pickPrimary?.addEventListener('input', () => {
+      const val = parseInt(String(pickPrimary.value || '').replace('#', ''), 16);
+      if (Number.isNaN(val)) return;
+      p.armorPrimary = val;
+      this.previewArmor = true;
+      p.refreshVisuals();
+      this._syncPreview();
+    });
+    pickPrimary?.addEventListener('change', () => {
+      this.hooks.onSave?.();
+      this.render();
+    });
+
+    const pickEnergy = document.getElementById('pick-armor-energy');
+    pickEnergy?.addEventListener('input', () => {
+      const val = parseInt(String(pickEnergy.value || '').replace('#', ''), 16);
+      if (Number.isNaN(val)) return;
+      p.armorEnergy = val;
+      p.refreshVisuals();
+      this._syncPreview();
+    });
+    pickEnergy?.addEventListener('change', () => {
+      this.hooks.onSave?.();
+      this.render();
+    });
+
     this.contentEl.querySelectorAll('[data-mask]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const m = MASKS.find((x) => x.id === btn.dataset.mask);
         if (!m) return;
         if (!p.ownedMasks.includes(m.id)) {
-          if (p.rcCells < m.cost) return this.hooks.onToast('Yetersiz RC Hücresi.');
-          p.rcCells -= m.cost;
+          const mCost = p.applyDiscount(m.cost);
+          if (p.rcCells < mCost) return this.hooks.onToast('Yetersiz RC Hücresi.');
+          p.rcCells -= mCost;
           p.ownedMasks.push(m.id);
         }
         p.maskId = m.id;
@@ -564,7 +700,7 @@ export class BaseModal {
     this.contentEl.innerHTML = `<div class="item-grid">${list.map((u) => {
       const cur = p.upgrades[u.id] || 0;
       const rawCost = getUpgradeCost(p.faction, u.id, cur);
-      const cost = rawCost !== null ? (isGhoul ? rawCost : p.applyDiscount(rawCost)) : null;
+      const cost = rawCost !== null ? p.applyDiscount(rawCost) : null;
       const check = canBuyUpgrade(p, u);
       const locked = cost !== null && !check.ok;
       return `
@@ -588,7 +724,7 @@ export class BaseModal {
         const cur = p.upgrades[id] || 0;
         const rawCost = getUpgradeCost(p.faction, id, cur);
         if (rawCost === null) return;
-        const cost = isGhoul ? rawCost : p.applyDiscount(rawCost);
+        const cost = p.applyDiscount(rawCost);
         const bal = isGhoul ? p.rcCells : p.budget;
         if (bal < cost) return this.hooks.onToast(`Yetersiz ${unit}.`);
         if (isGhoul) p.rcCells -= cost;

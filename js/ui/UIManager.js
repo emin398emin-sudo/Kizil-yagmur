@@ -1,25 +1,26 @@
 import * as THREE from '../three.js';
-import { RC_TYPES, KAGUNE_TIERS, MAIN_QUESTS, OVERPASS, LANDMARKS, FAST_TRAVEL_IDS, getThreatRank } from '../config.js';
+import { RC_TYPES, KAGUNE_TIERS, MAIN_QUESTS, OVERPASS, LANDMARKS, FAST_TRAVEL_IDS, PERKS, getThreatRank } from '../config.js';
 import { BaseModal } from './BaseModal.js';
 
 const CACHED_IDS = [
   'world-overlay', 'fx-damage', 'fx-mode', 'fx-slowmo', 'fx-hitmarker',
   'loading-screen', 'loading-fill', 'loading-text',
   'menu-screen', 'hud-screen', 'dialogue-screen', 'base-screen', 'quests-screen',
-  'settings-screen', 'dead-screen', 'map-screen', 'photo-bar', 'layout-edit-bar',
+  'settings-screen', 'dead-screen', 'map-screen', 'perks-screen', 'photo-bar', 'layout-edit-bar',
   'continue-ghoul-btn', 'continue-ccg-btn',
   'hud-faction-badge', 'hud-level', 'hud-threat', 'hud-weapon-pill',
   'lbl-res', 'bar-res', 'val-res', 'row-sub', 'bar-sub', 'val-sub',
-  'row-sanity', 'bar-sanity', 'val-sanity', 'bar-hp', 'val-hp', 'bar-xp',
-  'hud-currency', 'hud-weather', 'raid-banner', 'tower-hud',
+  'row-sanity', 'bar-sanity', 'val-sanity', 'row-res-gauge', 'bar-res-gauge', 'val-res-gauge', 'bar-hp', 'val-hp', 'bar-xp',
+  'hud-currency', 'hud-weather', 'raid-banner', 'sector-banner', 'tower-hud',
+  'act-attack', 'act-attack-lbl', 'act-attack-sub', 'act-dash', 'act-skill',
   'act-heal-sub', 'act-mode-lbl', 'act-ult-lbl', 'act-ult',
   'act-gadget', 'act-scan', 'act-parry', 'act-ally',
   'cd-dash', 'cd-skill', 'cd-ult', 'cd-gadget', 'cd-parry', 'cd-scan', 'cd-ally',
   'combo-hud', 'combo-num', 'combo-lbl', 'combo-fill',
-  'quest-text', 'quest-dist', 'btn-interact', 'interact-label', 'btn-lock',
+  'quest-text', 'quest-dist', 'btn-interact', 'interact-label', 'btn-lock', 'btn-perks', 'perks-badge',
   'boss-hud', 'boss-rank', 'boss-name', 'boss-phase', 'boss-rc', 'boss-hp', 'boss-poise', 'boss-finisher-hint',
   'area-banner', 'toast-container',
-  'quests-content', 'dlg-speaker', 'dlg-role', 'dlg-portrait', 'dlg-text', 'dlg-step', 'dlg-next-btn',
+  'quests-content', 'perks-content', 'perks-points', 'dlg-speaker', 'dlg-role', 'dlg-portrait', 'dlg-text', 'dlg-choices', 'dlg-step', 'dlg-next-btn',
   'dead-text', 'fullmap-canvas', 'fast-travel-list',
   'set-graphics', 'set-sens', 'set-sens-val', 'set-vol', 'set-vol-val',
   'set-music', 'set-btn-size', 'set-aim', 'set-haptics', 'save-json-input',
@@ -151,6 +152,9 @@ export class UIManager {
       else this.toast(res?.error || 'Kayıt içe aktarılamadı.');
     });
 
+    this.els['btn-perks']?.addEventListener('click', () => this.hooks.onOpenPerks?.());
+    document.getElementById('perks-close-btn')?.addEventListener('click', () => this.closePerksModal());
+
     document.getElementById('btn-quests')?.addEventListener('click', () => this.hooks.onOpenQuests());
     document.getElementById('quests-close-btn')?.addEventListener('click', () => {
       this.els['quests-screen']?.classList.remove('active');
@@ -238,12 +242,13 @@ export class UIManager {
     this.els['act-scan']?.classList.toggle('hidden', faction !== 'ccg');
     this.els['combo-hud']?.classList.add('hidden');
     this.els['raid-banner']?.classList.add('hidden');
+    this.els['sector-banner']?.classList.add('hidden');
     this.els['tower-hud']?.classList.add('hidden');
     this.lastCombo = 0;
   }
 
   hideAllScreens() {
-    const ids = ['menu-screen', 'hud-screen', 'dialogue-screen', 'base-screen', 'quests-screen', 'settings-screen', 'dead-screen', 'map-screen'];
+    const ids = ['menu-screen', 'hud-screen', 'dialogue-screen', 'base-screen', 'quests-screen', 'perks-screen', 'settings-screen', 'dead-screen', 'map-screen'];
     for (let i = 0; i < ids.length; i++) {
       this.els[ids[i]]?.classList.remove('active');
     }
@@ -270,10 +275,10 @@ export class UIManager {
     this.hooks.onResume();
   }
 
-  openMapModal(minimap, player, enemies, questTarget, onFastTravel) {
+  openMapModal(minimap, player, enemies, questTarget, onFastTravel, activeSectorId = null) {
     const screen = this.els['map-screen'];
     if (!screen) return;
-    minimap?.renderFullMap(this.els['fullmap-canvas'], player, enemies, questTarget);
+    minimap?.renderFullMap(this.els['fullmap-canvas'], player, enemies, questTarget, activeSectorId);
     const listEl = this.els['fast-travel-list'];
     if (listEl) {
       listEl.innerHTML = FAST_TRAVEL_IDS.map((id) => {
@@ -315,8 +320,44 @@ export class UIManager {
     this.hooks.onPause?.();
   }
 
+  openPerksModal(player, onPick) {
+    const screen = this.els['perks-screen'];
+    const content = this.els['perks-content'];
+    if (!screen || !content || !player) return;
+    const pts = player.skillPoints || 0;
+    if (this.els['perks-points']) this.els['perks-points'].textContent = `Kalan Puan: ${pts} • Her çift seviyede +1 (maks. 6)`;
+    const ownedSet = new Set(player.perks || []);
+    const isGhoul = player.faction === 'ghoul';
+    content.innerHTML = `<div class="item-grid">${PERKS.map((pk) => {
+      const owned = ownedSet.has(pk.id);
+      const can = !owned && pts > 0;
+      return `
+        <div class="item-card ${owned ? 'equipped' : ''}">
+          <h4>${pk.name} <span class="badge ${owned ? 'emerald' : isGhoul ? 'crimson' : 'cyan'}">${owned ? 'AÇIK' : pk.tag}</span></h4>
+          <p>${pk.desc}</p>
+          <button class="btn ${owned ? 'ghost' : can ? (isGhoul ? 'crimson' : 'cyan') : 'ghost'} full" data-perk="${pk.id}" ${owned || !can ? 'disabled' : ''}>
+            ${owned ? 'Etkin' : can ? 'Seç (1 Puan)' : 'Puan Gerekli'}
+          </button>
+        </div>
+      `;
+    }).join('')}</div>`;
+    content.querySelectorAll('[data-perk]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ok = onPick?.(btn.dataset.perk);
+        if (ok) this.openPerksModal(player, onPick);
+      });
+    });
+    screen.classList.add('active');
+    this.hooks.onPause?.();
+  }
+
+  closePerksModal(resume = true) {
+    this.els['perks-screen']?.classList.remove('active');
+    if (resume) this.hooks.onResume?.();
+  }
+
   showDialogue(dlg) {
-    this.dialogueState = { dlg, idx: 0 };
+    this.dialogueState = { dlg, idx: 0, chosen: false };
     if (this.els['dlg-speaker']) this.els['dlg-speaker'].textContent = dlg.speaker;
     if (this.els['dlg-role']) this.els['dlg-role'].textContent = dlg.role;
     if (this.els['dlg-portrait']) this.els['dlg-portrait'].textContent = dlg.initial || dlg.speaker[0];
@@ -325,14 +366,51 @@ export class UIManager {
   }
 
   _renderDialogueLine() {
-    const { dlg, idx } = this.dialogueState;
+    const st = this.dialogueState;
+    const { dlg, idx, chosen } = st;
+    const isLast = idx === dlg.lines.length - 1;
+    const choices = Array.isArray(dlg.choices) ? dlg.choices : [];
+    const showChoices = isLast && choices.length > 0 && !chosen;
     if (this.els['dlg-text']) this.els['dlg-text'].textContent = dlg.lines[idx];
     if (this.els['dlg-step']) this.els['dlg-step'].textContent = `${idx + 1} / ${dlg.lines.length}`;
-    if (this.els['dlg-next-btn']) this.els['dlg-next-btn'].textContent = idx === dlg.lines.length - 1 ? 'Kabul Et' : 'Devam Et';
+    const cEl = this.els['dlg-choices'];
+    const nextBtn = this.els['dlg-next-btn'];
+    if (cEl) {
+      if (showChoices) {
+        cEl.innerHTML = choices.map((c, i) => `<button class="btn ghost full dlg-choice-btn" data-choice="${i}">${c.label}</button>`).join('');
+        cEl.classList.remove('hidden');
+        cEl.querySelectorAll('[data-choice]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pick = choices[Number(btn.dataset.choice)];
+            if (!pick || !this.dialogueState) return;
+            this.dialogueState.chosen = true;
+            this.hooks.audio?.playClick();
+            cEl.innerHTML = '';
+            cEl.classList.add('hidden');
+            if (this.els['dlg-text']) this.els['dlg-text'].textContent = pick.reply || dlg.lines[idx];
+            if (nextBtn) {
+              nextBtn.classList.remove('hidden');
+              nextBtn.textContent = 'Tamam';
+            }
+            this.hooks.onDialogueChoice?.(pick);
+          });
+        });
+        nextBtn?.classList.add('hidden');
+      } else {
+        cEl.innerHTML = '';
+        cEl.classList.add('hidden');
+        nextBtn?.classList.remove('hidden');
+        if (nextBtn) nextBtn.textContent = isLast ? (chosen ? 'Tamam' : 'Kabul Et') : 'Devam Et';
+      }
+    } else if (nextBtn) {
+      nextBtn.textContent = isLast ? 'Kabul Et' : 'Devam Et';
+    }
   }
 
   _advanceDialogue() {
     if (!this.dialogueState) return;
+    const { dlg, idx, chosen } = this.dialogueState;
+    if (idx === dlg.lines.length - 1 && Array.isArray(dlg.choices) && dlg.choices.length > 0 && !chosen) return;
     this.hooks.audio.playClick();
     this.dialogueState.idx += 1;
     if (this.dialogueState.idx >= this.dialogueState.dlg.lines.length) {
@@ -459,6 +537,27 @@ export class UIManager {
     if (e['val-hp']) e['val-hp'].textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
     if (e['bar-xp']) e['bar-xp'].style.width = `${Math.min(100, (player.xp / player.xpNeeded) * 100)}%`;
 
+    const resVal = Math.max(0, Math.min(100, player.resonance || 0));
+    const isOd = (player.overdriveTimer || 0) > 0;
+    const odReady = !isOd && resVal >= 100;
+    if (e['bar-res-gauge']) {
+      e['bar-res-gauge'].style.width = `${isOd ? 100 : resVal}%`;
+      e['bar-res-gauge'].classList.toggle('overdrive', isOd);
+      e['bar-res-gauge'].classList.toggle('overdrive-ready', odReady);
+    }
+    if (e['val-res-gauge']) e['val-res-gauge'].textContent = isOd ? `${player.overdriveTimer.toFixed(1)}s` : `%${Math.round(resVal)}`;
+    if (e['row-res-gauge']) {
+      e['row-res-gauge'].classList.toggle('overdrive', isOd);
+      e['row-res-gauge'].classList.toggle('overdrive-ready', odReady);
+    }
+
+    const sp = player.skillPoints || 0;
+    e['btn-perks']?.classList.toggle('has-points', sp > 0);
+    if (e['perks-badge']) {
+      e['perks-badge'].classList.toggle('hidden', sp <= 0);
+      if (sp > 0) e['perks-badge'].textContent = String(sp);
+    }
+
     this._setCd('cd-dash', player.dashCooldown);
     this._setCd('cd-skill', player.skillCooldown);
     this._setCd('cd-ult', player.ultCooldown);
@@ -473,9 +572,18 @@ export class UIManager {
     if (ultBtn) {
       const ready = isGhoul ? player.rcCells >= 40 && player.sanity >= 25 : player.stamina >= 25 && player.hp > player.maxHp * 0.2;
       ultBtn.classList.toggle('active-mode', player.ultActive);
-      ultBtn.classList.toggle('ready', !player.ultActive && ready && player.ultCooldown <= 0);
+      ultBtn.classList.toggle('ready', !player.ultActive && ((ready && player.ultCooldown <= 0) || resVal >= 100));
+      ultBtn.classList.toggle('overdrive-ready', !player.ultActive && resVal >= 100);
     }
-    if (e['act-parry']) e['act-parry'].classList.toggle('active-mode', player.parryTimer > 0);
+    if (e['act-skill']) e['act-skill'].classList.toggle('overdrive-ready', resVal >= 100 && player.skillCooldown <= 0);
+    if (e['act-parry']) {
+      e['act-parry'].classList.toggle('active-mode', player.parryTimer > 0);
+      e['act-parry'].classList.toggle('pulse-parry', !!extra.nearbyParry);
+    }
+    if (e['act-dash']) e['act-dash'].classList.toggle('pulse-dodge', !!extra.nearbyDodge);
+    if (e['act-attack']) e['act-attack'].classList.toggle('finisher-ready', !!extra.nearbyFinisher);
+    if (e['act-attack-lbl']) e['act-attack-lbl'].textContent = extra.nearbyFinisher ? 'BİTİR!' : 'SALDIR';
+    if (e['act-attack-sub']) e['act-attack-sub'].textContent = extra.nearbyFinisher ? 'AÇIK' : 'BASILI: AĞIR';
     if (e['act-scan'] && !isGhoul) e['act-scan'].classList.toggle('active-mode', player.scanTimer > 0);
 
     if (this.fxMode) {
@@ -506,6 +614,18 @@ export class UIManager {
         rEl.textContent = `BASKIN: ${raid.name} — Kalan ${raid.remaining}/${raid.total}`;
       } else {
         rEl.classList.add('hidden');
+      }
+    }
+
+    // Aktif kontrol bölgesi afişi
+    const sEl = e['sector-banner'];
+    if (sEl) {
+      const sec = extra.activeSector;
+      if (sec && (!extra.zone || extra.zone === 'surface')) {
+        sEl.classList.remove('hidden');
+        sEl.textContent = `BÖLGE: ${sec.name} — Kalan ${sec.remaining}/${sec.total}`;
+      } else {
+        sEl.classList.add('hidden');
       }
     }
 
@@ -665,21 +785,40 @@ export class UIManager {
         const fill = document.createElement('div');
         fill.className = 'enemy-tag-fill';
         bar.appendChild(fill);
+        const pBar = document.createElement('div');
+        pBar.className = 'enemy-tag-poise';
+        const pFill = document.createElement('div');
+        pFill.className = 'enemy-tag-poise-fill';
+        pBar.appendChild(pFill);
         el.appendChild(lbl);
         el.appendChild(bar);
+        el.appendChild(pBar);
         this.overlay.appendChild(el);
-        tag = { el, lbl, fill };
+        tag = { el, lbl, fill, pBar, pFill };
         this.enemyTags.set(e.id, tag);
       }
       const friendly = player.faction === 'ccg' && e.faction === 'ccg';
       const archTag = e.archetype === 'shield' ? ' • Kalkan' : e.archetype === 'leaper' ? ' • Sıçrayıcı' : '';
+      const isBroken = !friendly && e.brokenTimer > 0;
+      const isTele = !friendly && e.state === 'telegraph' && !e.isRanged;
+      const isUnblock = isTele && !!e.isUnblockableAttack?.();
       tag.el.style.left = `${sx}px`;
       tag.el.style.top = `${sy}px`;
       tag.el.classList.toggle('locked', lockTarget === e);
       tag.el.classList.toggle('scanned', isScanned);
-      tag.lbl.textContent = friendly ? 'Müttefik' : `[${e.rank}] ${(RC_TYPES[e.rc] || RC_TYPES.bikaku).name}${archTag}`;
+      tag.el.classList.toggle('broken', isBroken);
+      tag.el.classList.toggle('tele-parry', isTele && !isUnblock);
+      tag.el.classList.toggle('tele-dodge', isUnblock);
+      tag.lbl.textContent = friendly ? 'Müttefik' : `[${e.rank}] ${(RC_TYPES[e.rc] || RC_TYPES.bikaku).name}${archTag}${isBroken ? ' • BİTİR!' : ''}`;
       tag.fill.style.width = `${(e.hp / e.maxHp) * 100}%`;
       tag.fill.style.background = friendly ? '#2ee59d' : isScanned ? '#00f5d4' : '#ff385c';
+      if (tag.pBar && tag.pFill) {
+        const showPoise = !friendly && !!e.hasPoise && e.maxPoise > 0;
+        tag.pBar.classList.toggle('hidden', !showPoise);
+        if (showPoise) {
+          tag.pFill.style.width = `${isBroken ? 0 : (e.poise / e.maxPoise) * 100}%`;
+        }
+      }
     }
 
     for (const [id, tag] of this.enemyTags.entries()) {

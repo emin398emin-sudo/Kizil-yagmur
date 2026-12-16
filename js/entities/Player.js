@@ -51,6 +51,14 @@ export class Player {
     this.equippedQuinque = saveData.equippedQuinque || 'demir_dis';
     this.weaponMode = 0;
 
+    this.armorPrimary = typeof saveData.armorPrimary === 'number' ? saveData.armorPrimary : null;
+    this.armorEnergy = typeof saveData.armorEnergy === 'number' ? saveData.armorEnergy : null;
+    this.skillPoints = typeof saveData.skillPoints === 'number' ? saveData.skillPoints : 0;
+    this.perks = Array.isArray(saveData.perks) ? [...saveData.perks] : [];
+    this.capturedSectors = Array.isArray(saveData.capturedSectors) ? [...saveData.capturedSectors] : [];
+    this.resonance = 0;
+    this.overdriveTimer = 0;
+
     this.threatScore = typeof saveData.threatScore === 'number' ? saveData.threatScore : 0;
     this.morality = typeof saveData.morality === 'number' ? saveData.morality : 0;
     this.achievements = Array.isArray(saveData.achievements) ? [...saveData.achievements] : [];
@@ -123,13 +131,15 @@ export class Player {
       outfitId: this.outfitId,
       hairStyle: this.hairStyle,
       hairColor: this.hairColor,
+      armorPrimary: this.armorPrimary,
+      armorEnergy: this.armorEnergy,
       oneEyed: this.faction === 'ghoul',
     });
     this.refreshVisuals();
     this.scene.add(this.rig.root);
 
-    this.auraLight = new THREE.PointLight(this.faction === 'ghoul' ? 0xff2549 : 0x2fd6ff, 0, 15, 1.45);
-    this.auraLight.position.set(0, 1.5, 0);
+    this.auraLight = new THREE.PointLight(this.faction === 'ghoul' ? 0xff2549 : 0x2fd6ff, 0, 11, 2.0);
+    this.auraLight.position.set(0, 1.35, -0.65);
     this.rig.root.add(this.auraLight);
 
     const hub = this.faction === 'ghoul' ? LANDMARKS.anteiku : LANDMARKS.ccg;
@@ -160,9 +170,53 @@ export class Player {
     return this.quinqueMods[this.equippedQuinque] || 'none';
   }
 
+  hasPerk(id) {
+    return this.perks.includes(id);
+  }
+
+  applyPerk(id) {
+    if (this.skillPoints <= 0 || this.perks.includes(id)) return false;
+    this.skillPoints -= 1;
+    this.perks.push(id);
+    this.recalcStats(false);
+    return true;
+  }
+
+  getMoralityState() {
+    if (this.faction !== 'ghoul') return { id: 'neutral', label: 'Dengeli' };
+    if ((this.morality || 0) >= 3) return { id: 'protector', label: 'Koruyucu' };
+    if ((this.morality || 0) <= -3) return { id: 'feral', label: 'Vahşi' };
+    return { id: 'neutral', label: 'Dengeli' };
+  }
+
+  addResonance(amount) {
+    if (this.dead || amount <= 0) return;
+    const mult = this.hasPerk('rezonans') ? 1.35 : 1.0;
+    this.resonance = Math.min(100, this.resonance + amount * mult);
+  }
+
+  consumeOverdrive(combat, ui, audio) {
+    if (this.resonance < 100) return false;
+    this.resonance = 0;
+    this.overdriveTimer = this.hasPerk('rezonans') ? 8.0 : 6.0;
+    const col = this.getCustomEnergyHex() ?? (this.faction === 'ghoul' ? 0xff1e42 : 0x38e8ff);
+    combat?.spawnRing(this.position, col, 6.8);
+    combat?.spawnFloatingText(this.position, 'AŞIRI REZONANS!', 'crit');
+    ui?.toast(`AŞIRI REZONANS AKTİF! (+%35 Hasar, ${this.overdriveTimer} sn)`);
+    audio?.playTransform?.();
+    return true;
+  }
+
+  getCustomEnergyHex() {
+    return typeof this.armorEnergy === 'number' ? this.armorEnergy : null;
+  }
+
   getDiscount() {
-    if (this.faction !== 'ccg') return 0;
-    return getThreatRank(this.threatScore || 0).discount;
+    const sectorDisc = (this.capturedSectors?.length || 0) * 0.05;
+    let base = 0;
+    if (this.faction === 'ccg') base = getThreatRank(this.threatScore || 0).discount;
+    else if (this.getMoralityState().id === 'protector') base = 0.15;
+    return Math.min(0.35, base + sectorDisc);
   }
 
   applyDiscount(cost) {
@@ -196,6 +250,7 @@ export class Player {
       if (chi === 'koukaku') hp += 30;
       if (chi === 'bikaku') { hp = Math.round(hp * 1.06); spd *= 1.06; }
       if (chi === 'ukaku') spd *= 1.08;
+      if (this.getMoralityState().id === 'protector') hp = Math.round(hp * 1.10);
       this.maxHp = hp;
       this.maxStamina = 100;
       this.baseSpeed = spd;
@@ -218,6 +273,8 @@ export class Player {
       outfitId: this.outfitId,
       hairStyle: this.hairStyle,
       hairColor: this.hairColor,
+      armorPrimary: this.armorPrimary,
+      armorEnergy: this.armorEnergy,
     });
     if (this.faction === 'ghoul') {
       this.rig.setKagune(this.rcType, this.kaguneTier, this.weaponDeployed, this.getActiveChimeraRc());
@@ -251,6 +308,12 @@ export class Player {
         dmg *= 1.45 + this.upgrades.arataTune * 0.08 + (this.getArmorTier() >= 2 ? 0.28 : 0);
       }
     }
+    if (this.faction === 'ghoul') {
+      if (this.getMoralityState().id === 'feral') dmg *= 1.12;
+      if (this.hunger < 30) dmg *= 1.10;
+    }
+    if (this.hasPerk('avci')) dmg *= 1.10;
+    if (this.overdriveTimer > 0) dmg *= 1.35;
     return Math.round(dmg * (isSkill ? 1.75 : comboMult));
   }
 
@@ -287,7 +350,8 @@ export class Player {
       if (this.ultActive) red += this.getArmorTier() >= 2 ? 0.52 : 0.45;
     }
     if (this.shieldBuffTimer > 0) red += 0.38;
-    return Math.max(-0.15, Math.min(0.75, red));
+    if (this.hasPerk('zirhci')) red += 0.12;
+    return Math.max(-0.15, Math.min(0.78, red));
   }
 
   getSkillCooldownMax() {
@@ -322,8 +386,9 @@ export class Player {
       this.weaponDeployed = true;
       this.rig.setWeaponDeployed(true);
     }
-    this.parryTimer = 0.28;
-    this.parryCooldown = 1.1;
+    const ref = this.hasPerk('refleks');
+    this.parryTimer = ref ? 0.36 : 0.28;
+    this.parryCooldown = ref ? 0.90 : 1.1;
     audio?.playClick();
     combat?.spawnRing(this.position, 0xffd166, 2.2);
     return true;
@@ -349,8 +414,13 @@ export class Player {
       ui?.toast(this.faction === 'ghoul' ? 'Kakuja kapatıldı.' : 'Arata Zırhı kapatıldı.');
       return true;
     }
-    if (this.ultCooldown > 0) return false;
-    if (this.faction === 'ghoul') {
+    if (this.ultCooldown > 0 && this.resonance < 100) return false;
+    const isOverdrive = this.resonance >= 100;
+    if (isOverdrive) {
+      this.ultCooldown = 0;
+      this.consumeOverdrive(combat, ui, audio);
+      if (this.faction === 'ghoul') this.sanity = Math.max(this.sanity, 45);
+    } else if (this.faction === 'ghoul') {
       if (this.rcCells < 40 || this.sanity < 25) {
         ui?.toast('Kakuja için en az 40 RC ve %25 Kontrol gerek.');
         return false;
@@ -420,14 +490,16 @@ export class Player {
     this.yaw = Math.atan2(this.dashDir.x, this.dashDir.z);
     this.dashTimer = 0.22;
     this.dashStrikeWindow = 0.32;
-    this.invulnTimer = 0.36;
-    this.dashCooldown = 1.0;
+    const ref = this.hasPerk('refleks');
+    this.invulnTimer = ref ? 0.44 : 0.36;
+    this.dashCooldown = ref ? 0.82 : 1.0;
 
     let perfect = false;
+    const dodgeWin = ref ? 0.36 : 0.28;
     if (this.perfectDodgeCd <= 0 && enemies) {
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
-        if (e.dead || e.state !== 'telegraph' || e.stateTimer > 0.28) continue;
+        if (e.dead || e.state !== 'telegraph' || e.stateTimer > dodgeWin) continue;
         if (this.faction === 'ccg' && e.faction === 'ccg') continue;
         if (e.position.distanceTo(this.position) <= e.attackRange + (e.isBoss ? 5.5 : 3.2)) {
           perfect = true;
@@ -444,6 +516,7 @@ export class Player {
       this.stats.perfectDodges = (this.stats.perfectDodges || 0) + 1;
       if (this.faction === 'ghoul') this.rcCells += 30;
       else this.stamina = Math.min(this.maxStamina, this.stamina + 45);
+      this.addResonance(25);
       audio?.playPerfectDodge();
       combat?.spawnRing(this.position, 0x2fd6ff, 4.2);
       combat?.spawnFloatingText(this.position, 'MÜKEMMEL KAÇIŞ!', 'crit');
@@ -458,16 +531,21 @@ export class Player {
   addXp(amount, ui, audio) {
     this.xp += amount;
     let leveled = false;
+    let gainedPerk = false;
     while (this.xp >= this.xpNeeded) {
       this.xp -= this.xpNeeded;
       this.level += 1;
+      if (this.level % 2 === 0 && this.perks.length + this.skillPoints < 6) {
+        this.skillPoints += 1;
+        gainedPerk = true;
+      }
       this.recalcStats(false);
       this.hp = this.maxHp;
       leveled = true;
     }
     if (leveled) {
       audio?.playQuest();
-      ui?.toast(`SEVİYE ATLADIN! (Sv. ${this.level})`);
+      ui?.toast(gainedPerk ? `SEVİYE ${this.level}! +1 Yetenek Puanı kazandın (Üstteki ★ simgesi)` : `SEVİYE ATLADIN! (Sv. ${this.level})`);
     }
   }
 
@@ -534,6 +612,7 @@ export class Player {
     this.shieldBuffTimer = Math.max(0, this.shieldBuffTimer - dt);
     this.counterCritTimer = Math.max(0, this.counterCritTimer - dt);
     this.combatSafeDisableTimer = Math.max(0, this.combatSafeDisableTimer - dt);
+    this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
 
     if (this.dashTimer <= 0) {
       this.dashStrikeWindow = Math.max(0, this.dashStrikeWindow - dt);
@@ -549,7 +628,7 @@ export class Player {
         const drain = this.weaponDeployed ? 0.36 : 0.16;
         this.hunger = Math.max(0, this.hunger - drain * dt);
         if (this.ultActive) {
-          const ctrlDrain = 9.0 * (1 - this.upgrades.kakujaCtrl * 0.16);
+          const ctrlDrain = 9.0 * (1 - this.upgrades.kakujaCtrl * 0.16) * (this.hasPerk('zirhci') ? 0.75 : 1.0);
           if (this.sanity > 0) {
             this.sanity = Math.max(0, this.sanity - ctrlDrain * dt);
           } else {
@@ -564,7 +643,7 @@ export class Player {
         const regen = this.ultActive ? 36 : 22;
         this.stamina = Math.min(this.maxStamina, this.stamina + regen * dt);
         if (this.ultActive) {
-          const hpDrain = 4.0 * (1 - this.upgrades.arataTune * 0.16);
+          const hpDrain = 4.0 * (1 - this.upgrades.arataTune * 0.16) * (this.hasPerk('zirhci') ? 0.75 : 1.0);
           this.hp = Math.max(0, this.hp - hpDrain * dt);
           if (this.hp <= 0) this.die();
         }
@@ -589,7 +668,7 @@ export class Player {
       } else if (moveWorld.lengthSq() > 0.002) {
         let spd = this.baseSpeed;
         if (this.ultActive) spd *= this.faction === 'ghoul' ? 1.25 : 1.38;
-        if (this.faction === 'ghoul' && this.hunger < 18) spd *= 0.88;
+        if (this.faction === 'ghoul' && this.hunger < 30) spd *= 0.88;
         if (this.attackAnimTimer > 0.1 || this.parryTimer > 0) spd *= 0.55;
         const mag = Math.min(1, moveWorld.length());
         this.position.addScaledVector(moveWorld.normalize(), spd * mag * dt);
@@ -616,17 +695,17 @@ export class Player {
 
     const tier = this.getArmorTier();
     const targetIntensity = this.ultActive
-      ? (tier >= 2 ? 32 : 26) + Math.sin(time * 10) * 6
+      ? (tier >= 2 ? 7.5 : 5.2) + Math.sin(time * 8) * 1.1
       : this.parryTimer > 0
-        ? 22
-        : this.weaponDeployed ? 11 : 0;
+        ? 6.5
+        : this.weaponDeployed ? 2.4 : 0;
     this.auraLight.intensity += (targetIntensity - this.auraLight.intensity) * Math.min(1, dt * 8);
     if (this.parryTimer > 0) {
       this.auraLight.color.setHex(0xffd166);
     } else if (this.ultActive) {
-      this.auraLight.color.setHex(this.faction === 'ghoul' ? 0xff1a40 : (tier >= 2 ? 0x00f5d4 : 0x2fd6ff));
+      this.auraLight.color.setHex(this.getCustomEnergyHex() ?? (this.faction === 'ghoul' ? 0xff1a40 : (tier >= 2 ? 0x38e8ff : 0xd92b4b)));
     } else {
-      this.auraLight.color.setHex(this.faction === 'ghoul' ? (RC_TYPES[this.rcType] || RC_TYPES.rinkaku).color : this.getQuinque().color);
+      this.auraLight.color.setHex(this.getCustomEnergyHex() ?? (this.faction === 'ghoul' ? (RC_TYPES[this.rcType] || RC_TYPES.rinkaku).color : this.getQuinque().color));
     }
 
     this.rig.update(dt, time, {
@@ -659,6 +738,11 @@ export class Player {
       ownedOutfits: this.ownedOutfits,
       hairStyle: this.hairStyle,
       hairColor: this.hairColor,
+      armorPrimary: this.armorPrimary,
+      armorEnergy: this.armorEnergy,
+      skillPoints: this.skillPoints,
+      perks: this.perks,
+      capturedSectors: this.capturedSectors,
       rcCells: Math.round(this.rcCells),
       hunger: Math.round(this.hunger),
       budget: Math.round(this.budget),

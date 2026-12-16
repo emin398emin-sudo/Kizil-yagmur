@@ -9,16 +9,16 @@ export class Preview3D {
     this.height = canvas?.height || 280;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0b101d);
+    this.scene.background = new THREE.Color(0x162038);
 
     this.camera = new THREE.PerspectiveCamera(34, this.width / Math.max(1, this.height), 0.1, 20);
-    this.camera.position.set(0, 1.48, 4.35);
-    this.camera.lookAt(0, 1.05, 0);
+    this.camera.position.set(0, 1.42, 4.15);
+    this.camera.lookAt(0, 1.02, 0);
 
-    const hemi = new THREE.HemisphereLight(0x9ec5ff, 0x1c1024, 1.35);
+    const hemi = new THREE.HemisphereLight(0xb2d2ff, 0x2c2038, 1.65);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xffffff, 1.4);
+    const key = new THREE.DirectionalLight(0xffffff, 1.68);
     key.position.set(2.5, 4.2, 3.6);
     this.scene.add(key);
 
@@ -80,7 +80,8 @@ export class Preview3D {
     }
 
     const isGhoul = player.faction === 'ghoul';
-    const accent = isGhoul ? 0xff2549 : (player.getArmorTier?.() >= 2 ? 0x00f5d4 : 0x2fd6ff);
+    const baseAccent = isGhoul ? 0xff2549 : (player.getArmorTier?.() >= 2 ? 0x00f5d4 : 0x2fd6ff);
+    const accent = player.getCustomEnergyHex?.() ?? baseAccent;
     this.rimLight.color.setHex(accent);
     this.ringMat.color.setHex(accent);
 
@@ -89,6 +90,8 @@ export class Preview3D {
       outfitId: player.outfitId,
       hairStyle: player.hairStyle,
       hairColor: player.hairColor,
+      armorPrimary: player.armorPrimary ?? null,
+      armorEnergy: player.armorEnergy ?? null,
       oneEyed: isGhoul,
     });
 

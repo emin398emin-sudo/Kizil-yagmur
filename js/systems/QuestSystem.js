@@ -1,4 +1,4 @@
-import { MAIN_QUESTS, BOUNTIES, LANDMARKS, BOSS_DEFS, METRO_ZONE, TOWER_ZONE } from '../config.js';
+import { MAIN_QUESTS, BOUNTIES, LANDMARKS, BOSS_DEFS, METRO_ZONE, TOWER_ZONE, SECTORS } from '../config.js';
 
 export class QuestSystem {
   constructor(faction, savedQuest, hooks) {
@@ -10,6 +10,7 @@ export class QuestSystem {
     this.activeBounty = savedQuest?.activeBounty || null;
 
     this.raid = { active: false, name: '', remaining: 0, total: 0, cooldown: 115 };
+    this.activeSector = null;
     this.towerWave = 0;
   }
 
@@ -178,16 +179,41 @@ export class QuestSystem {
     return { text: baseText, target: rawTarget };
   }
 
-  getTrackerInfo(currentZone = 'surface') {
+  _nearestHostile(enemies, player, currentZone) {
+    if (!enemies || !player) return null;
+    let best = null;
+    let bestD = Infinity;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      if (player.faction === 'ccg' && e.faction === 'ccg') continue;
+      const dx = e.position.x - player.position.x;
+      const dz = e.position.z - player.position.z;
+      const d = dx * dx + dz * dz;
+      if (d < bestD) { bestD = d; best = { x: e.position.x, z: e.position.z, zone: currentZone }; }
+    }
+    return best;
+  }
+
+  getTrackerInfo(currentZone = 'surface', enemies = null, player = null) {
     if (currentZone === 'tower') {
       return { text: `Kızıl Kule • Dalga ${this.towerWave}`, target: null };
+    }
+    if (this.activeSector && currentZone === 'surface') {
+      const sec = SECTORS.find((s) => s.id === this.activeSector.id);
+      return {
+        text: `Bölge Ele Geçirme: ${this.activeSector.name} (${this.activeSector.remaining}/${this.activeSector.total})`,
+        target: sec ? { x: sec.x, z: sec.z, zone: 'surface' } : null,
+      };
     }
     const mq = this.getMainQuest();
     if (mq) {
       let text = mq.desc;
       let target = null;
-      if (mq.type === 'kill') text = `${mq.title}: ${this.progress}/${mq.count}`;
-      if (mq.type === 'talk' || mq.type === 'evolve' || mq.type === 'craft') {
+      if (mq.type === 'kill') {
+        text = `${mq.title}: ${this.progress}/${mq.count}`;
+        target = this._nearestHostile(enemies, player, currentZone);
+      } else if (mq.type === 'talk' || mq.type === 'evolve' || mq.type === 'craft') {
         target = this.faction === 'ghoul' ? LANDMARKS.anteiku : LANDMARKS.ccg;
       } else if (mq.type === 'enter_metro') {
         target = currentZone === 'surface' ? LANDMARKS.metro : null;
@@ -199,10 +225,23 @@ export class QuestSystem {
     const b = this.getActiveBountyDef();
     if (b) {
       const text = b.type === 'kill' ? `Kontrat: ${b.name} (${this.activeBounty.progress}/${b.count})` : `Kontrat: ${b.name}`;
-      const target = b.type === 'boss' ? BOSS_DEFS[b.bossId] : null;
+      const target = b.type === 'boss' ? BOSS_DEFS[b.bossId] : b.type === 'kill' ? this._nearestHostile(enemies, player, currentZone) : null;
       return this._routeTarget(target, currentZone, text);
     }
-    return { text: 'Serbest Dolaşım • Üste gidip kontrat al', target: null };
+    if (currentZone === 'surface' && player) {
+      const cap = new Set(player.capturedSectors || []);
+      let bestSec = null;
+      let bestD = Infinity;
+      for (const s of SECTORS) {
+        if (cap.has(s.id)) continue;
+        const d = (s.x - player.position.x) ** 2 + (s.z - player.position.z) ** 2;
+        if (d < bestD) { bestD = d; bestSec = s; }
+      }
+      if (bestSec) {
+        return { text: `Bölgeyi Ele Geçir: ${bestSec.name} (${cap.size}/${SECTORS.length})`, target: { x: bestSec.x, z: bestSec.z, zone: 'surface' } };
+      }
+    }
+    return { text: 'Serbest Dolaşım • Tüm bölgeler senin! Kontrat al', target: null };
   }
 
   serialize() {

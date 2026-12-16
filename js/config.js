@@ -145,12 +145,39 @@ export const HAIR_COLORS = [
   { id: 'violet', name: 'Mor', hex: '#5f2d7a', val: 0x5f2d7a },
 ];
 
+export const ARMOR_COLOR_PRESETS = [
+  { id: 'porcelain', name: 'Porselen', hex: '#f2f5fa', val: 0xf2f5fa },
+  { id: 'obsidian', name: 'Obsidyen', hex: '#1c202e', val: 0x1c202e },
+  { id: 'glacier', name: 'Buzul', hex: '#c4d8f2', val: 0xc4d8f2 },
+  { id: 'blood_chitin', name: 'Kan Kitini', hex: '#3b1120', val: 0x3b1120 },
+  { id: 'gold_dawn', name: 'Altın Şafak', hex: '#d8c088', val: 0xd8c088 },
+  { id: 'night_violet', name: 'Gece Moru', hex: '#2b1c3d', val: 0x2b1c3d },
+];
+
+export const ENERGY_COLOR_PRESETS = [
+  { id: 'crimson', name: 'Kızıl', hex: '#ff1e42', val: 0xff1e42 },
+  { id: 'cyan', name: 'Siyan', hex: '#38e8ff', val: 0x38e8ff },
+  { id: 'amber', name: 'Kehribar', hex: '#ffb703', val: 0xffb703 },
+  { id: 'purple', name: 'Mor', hex: '#a855f7', val: 0xa855f7 },
+  { id: 'emerald', name: 'Zümrüt', hex: '#2ee59d', val: 0x2ee59d },
+  { id: 'plasma_pink', name: 'Plazma Pembe', hex: '#ff4d9e', val: 0xff4d9e },
+];
+
+export const COLOR_COMBOS = [
+  { id: 'arata_classic', name: 'Arata Klasik', primary: 0xf2f5fa, energy: 0xff1e42 },
+  { id: 'dark_knight', name: 'Karanlık Şövalye', primary: 0x1c202e, energy: 0xa855f7 },
+  { id: 'gold_special', name: 'Altın Özel Sınıf', primary: 0xd8c088, energy: 0xffb703 },
+  { id: 'frost_aegis', name: 'Buzul Aegis', primary: 0xc4d8f2, energy: 0x38e8ff },
+  { id: 'kakuja_flame', name: 'Kakuja Alev', primary: 0x3b1120, energy: 0xff1e42 },
+];
+
 export const MASKS = [
   { id: 'band', name: 'Dikişsiz Siyah', cost: 0, bonusHp: 0, speedBonus: 0, color: 0x161820, accent: 0x4b5568, desc: 'Standart göz bandı ve koyu yüz maskesi.' },
   { id: 'zipper', name: 'Dişli Fermuar', cost: 90, bonusHp: 25, speedBonus: 0, color: 0x101116, accent: 0xe2e8f0, desc: 'Gümüş diş detaylı ikonik yarım maske (+25 Can).' },
   { id: 'rabbit', name: 'Sessiz Tavşan', cost: 135, bonusHp: 35, speedBonus: 0.04, color: 0xf4f1f8, accent: 0xff4d8d, desc: 'Çift kulaklı çevik maske (+35 Can, +%4 Hız).' },
   { id: 'crow', name: 'Beyaz Kuzgun', cost: 180, bonusHp: 50, speedBonus: 0, color: 0xeaf0f8, accent: 0xff2549, desc: 'Keskin gagalı porselen maske (+50 Can).' },
   { id: 'oni', name: 'Kızıl Oni', cost: 290, bonusHp: 80, speedBonus: 0, color: 0x240b12, accent: 0xff3b5c, desc: 'Boynuzlu karanlık maske (+80 Can).' },
+  { id: 'phantom', name: 'Porselen Hayalet', cost: 160, bonusHp: 45, speedBonus: 0.03, color: 0xf4f6fb, accent: 0xff1e42, desc: 'Kızıl damarlı porselen hayalet maskesi (+45 Can, +%3 Hız).' },
   { id: 'centipede', name: 'Kırkayak Çenesi', cost: 390, bonusHp: 105, speedBonus: 0.03, color: 0x1a080e, accent: 0xff1e42, desc: 'Kırık kitin zırhlı maske (+105 Can, +%3 Hız).' },
 ];
 
@@ -164,7 +191,7 @@ export const QUINQUE_MODS = [
 
 export const QUINQUE_MOD_MAP = Object.fromEntries(QUINQUE_MODS.map((m) => [m.id, m]));
 
-// 8 Quinque (4'ü çift modlu)
+// 9 Quinque (5'i çift modlu)
 export const QUINQUES = [
   {
     id: 'demir_dis', name: 'Demir Diş', rc: 'bikaku', dual: false, rarity: 1,
@@ -226,6 +253,15 @@ export const QUINQUES = [
       { id: 'shield', name: 'Enerji Kalkanı', dmgMult: 0.94, range: 4.2, ranged: false, defBonus: 0.5, speed: 0.36 },
     ],
   },
+  {
+    id: 'narukami', name: 'Narukami', rc: 'ukaku', dual: true, rarity: 3,
+    cost: { budget: 290, kakuhou: { ukaku: 2, rinkaku: 2 } }, baseDmg: 42, skillName: 'Rezonans Yarığı', skillCd: 5.4, color: 0xff1e42,
+    desc: 'Özel sınıf çift modlu Ukaku Quinque: Keskin kılıç veya yüksek voltajlı yıldırım atışı.',
+    modes: [
+      { id: 'sword', name: 'Kılıç', dmgMult: 1.24, range: 5.2, ranged: false, defBonus: 0.08, speed: 0.30 },
+      { id: 'lightning', name: 'Yıldırım', dmgMult: 1.05, range: 22, ranged: true, defBonus: 0.02, speed: 0.34 },
+    ],
+  },
 ];
 
 export const QUINQUE_MAP = Object.fromEntries(QUINQUES.map((q) => [q.id, q]));
@@ -267,6 +303,22 @@ export function getThreatRank(score) {
   return cur;
 }
 
+export const SECTORS = [
+  { id: 'plaza', name: 'Merkez Yağmur Meydanı', x: 0, z: 0, radius: 14, reward: { rc: 160, budget: 180, xp: 140 }, bonusDesc: 'Tüm mağaza/geliştirmelerde +%5 indirim' },
+  { id: 'depot', name: 'Doğu Depo Meydanı', x: 52, z: 50, radius: 14, reward: { rc: 160, budget: 180, xp: 140 }, bonusDesc: 'Tüm mağaza/geliştirmelerde +%5 indirim' },
+  { id: 'alleys', name: 'Eski Ara Sokaklar', x: -56, z: -56, radius: 14, reward: { rc: 160, budget: 180, xp: 140 }, bonusDesc: 'Tüm mağaza/geliştirmelerde +%5 indirim' },
+  { id: 'northRoad', name: 'Kuzey Bulvarı', x: 0, z: -48, radius: 14, reward: { rc: 160, budget: 180, xp: 140 }, bonusDesc: 'Tüm mağaza/geliştirmelerde +%5 indirim' },
+];
+
+export const PERKS = [
+  { id: 'avci', name: 'Avcı İçgüdüsü', tag: 'SALDIRI', desc: '+%12 kritik vuruş şansı ve +%10 genel saldırı hasarı.' },
+  { id: 'kirici', name: 'Zırh Kırıcı', tag: 'DURUŞ', desc: '+%40 duruş (poise) hasarı ve Ağır Darbe hasarı +%20.' },
+  { id: 'refleks', name: 'Keskin Refleks', tag: 'SAVUNMA', desc: 'Savuşturma ve Mükemmel Kaçış penceresi +%28, bekleme -%18.' },
+  { id: 'sifon', name: 'Hücresel Sifon', tag: 'CAN', desc: 'Bitirici vuruş +%28 can yeniler; her yenilen düşman +10 can verir.' },
+  { id: 'rezonans', name: 'Aşırı Akım', tag: 'REZONANS', desc: '+%35 daha hızlı Rezonans dolumu ve Aşırı Rezonans +2 sn uzun sürer.' },
+  { id: 'zirhci', name: 'Çelik Sinir', tag: 'DAYANIKLILIK', desc: '+%12 hasar azaltma ve Arata/Kakuja kaynak tüketimi -%25.' },
+];
+
 export const ACHIEVEMENTS = [
   { id: 'first_kill', name: 'İlk Av', desc: 'İlk düşmanını alt et.', reward: 60 },
   { id: 'perfect_dodge', name: 'Mükemmel Refleks', desc: 'İlk Mükemmel Kaçışını yap.', reward: 80 },
@@ -280,6 +332,7 @@ export const ACHIEVEMENTS = [
   { id: 'raid_defender', name: 'Baskın Savunucusu', desc: 'Bir dinamik bölge baskınını kazan.', reward: 200 },
   { id: 'shadow_hunter', name: 'Gölge Avcısı', desc: 'Gizli [SSS] Tek Gözlü Gölge boss\'unu yen.', reward: 450 },
   { id: 'vandal', name: 'Sokak Kırıcısı', desc: '8 kırılabilir sokak kasasını parçala.', reward: 90 },
+  { id: 'sector_master', name: '20. Bölge Hâkimi', desc: 'Tüm 4 kontrol bölgesini ele geçir.', reward: 350 },
 ];
 
 // Boss tanımları (Act 1 + Act 2, silah & kıyafet eşleşmeleri v3.0'da tam!)
@@ -288,35 +341,35 @@ export const BOSS_DEFS = {
     id: 'takahashi', name: 'Dedektif Takahashi', title: 'Gümüş Tırpan',
     rank: 'A', faction: 'ccg', rc: 'bikaku', zone: 'surface',
     weaponId: 'gumus_tirpan', weaponMode: 0, outfitId: 'tac_vest', hairStyle: 'slick', hairColor: 0x9aa8bd, armorTier: 1,
-    hp: 3100, dmg: 25, speed: 5.5, scale: 1.24, x: 0, z: -48, poise: 120,
+    hp: 1650, dmg: 25, speed: 5.5, scale: 1.24, x: 0, z: -48, poise: 120,
     rewardRc: 260, rewardBudget: 0, xp: 240,
   },
   morimoto: {
     id: 'morimoto', name: 'Özel Sınıf Morimoto', title: 'Demir Azrail',
     rank: 'SS', faction: 'ccg', rc: 'koukaku', zone: 'surface',
     weaponId: 'baykus_kiyici', weaponMode: 0, outfitId: 'special_coat', hairStyle: 'swept', hairColor: 0xdbe4f0, armorTier: 2, arata: true,
-    hp: 11200, dmg: 36, speed: 6.1, scale: 1.38, x: 24, z: -18, poise: 190,
+    hp: 5400, dmg: 36, speed: 6.1, scale: 1.38, x: 24, z: -18, poise: 190,
     rewardRc: 580, rewardBudget: 0, xp: 520,
   },
   sirtlan: {
     id: 'sirtlan', name: 'Kızıl Sırtlan', title: 'Depo Avcısı',
     rank: 'A', faction: 'ghoul', rc: 'bikaku', zone: 'surface',
     outfitId: 'ward_drifter', maskId: 'zipper', hairStyle: 'spiky', hairColor: 0x9e1938, armorTier: 1,
-    hp: 3400, dmg: 27, speed: 6.0, scale: 1.24, x: 52, z: 50, poise: 120,
+    hp: 1750, dmg: 27, speed: 6.0, scale: 1.24, x: 52, z: 50, poise: 120,
     rewardRc: 0, rewardBudget: 300, xp: 250,
   },
   kuzgun: {
     id: 'kuzgun', name: 'Siyah Kuzgun', title: 'Yarım Kakuja',
     rank: 'SS', faction: 'ghoul', rc: 'rinkaku', zone: 'surface',
     outfitId: 'aogiri_cloak', maskId: 'crow', hairStyle: 'swept', hairColor: 0x151822, armorTier: 1, kakuja: true,
-    hp: 13800, dmg: 38, speed: 6.3, scale: 1.4, x: 0, z: 14, poise: 190,
+    hp: 6200, dmg: 38, speed: 6.3, scale: 1.4, x: 0, z: 14, poise: 190,
     rewardRc: 0, rewardBudget: 620, xp: 540,
   },
   golge: {
     id: 'golge', name: 'Tek Gözlü Gölge', title: 'Gizli Tehdit',
     rank: 'SSS', faction: 'ghoul', rc: 'rinkaku', zone: 'surface',
     outfitId: 'aogiri_cloak', maskId: 'oni', hairStyle: 'spiky', hairColor: 0xf4f7fb, armorTier: 2, kakuja: true,
-    hp: 21500, dmg: 45, speed: 6.7, scale: 1.52, x: 0, z: -14, poise: 240,
+    hp: 9800, dmg: 45, speed: 6.7, scale: 1.52, x: 0, z: -14, poise: 240,
     rewardRc: 950, rewardBudget: 950, xp: 850,
   },
   // Act 2 — Yeraltı Metro / Aogiri Deposu
@@ -324,21 +377,21 @@ export const BOSS_DEFS = {
     id: 'ikizler', name: 'Aogiri İkizleri', title: 'İkili Bıçak',
     rank: 'S', faction: 'ghoul', rc: 'rinkaku', zone: 'metro',
     outfitId: 'night_suit', maskId: 'rabbit', hairStyle: 'bob', hairColor: 0xeef3fa, armorTier: 1,
-    hp: 7600, dmg: 32, speed: 6.5, scale: 1.28, x: 14, z: -2, poise: 150,
+    hp: 3800, dmg: 32, speed: 6.5, scale: 1.28, x: 14, z: -2, poise: 150,
     rewardRc: 440, rewardBudget: 480, xp: 400,
   },
   kirkayak: {
     id: 'kirkayak', name: 'Kırmızı Kırkayak', title: 'Metro Kabusu',
     rank: 'SS', faction: 'ghoul', rc: 'rinkaku', zone: 'metro',
     outfitId: 'aogiri_cloak', maskId: 'centipede', hairStyle: 'spiky', hairColor: 0xffffff, armorTier: 2, kakuja: true,
-    hp: 15600, dmg: 41, speed: 6.6, scale: 1.44, x: 18, z: 0, poise: 210,
+    hp: 7800, dmg: 41, speed: 6.6, scale: 1.44, x: 18, z: 0, poise: 210,
     rewardRc: 680, rewardBudget: 740, xp: 620,
   },
   baykus_proto: {
     id: 'baykus_proto', name: 'Baykuş Prototipi', title: 'Aogiri Zirvesi',
     rank: 'SSS', faction: 'ghoul', rc: 'ukaku', zone: 'metro',
     outfitId: 'aogiri_cloak', maskId: 'oni', hairStyle: 'swept', hairColor: 0x2a1428, armorTier: 2, kakuja: true,
-    hp: 22000, dmg: 46, speed: 6.7, scale: 1.56, x: 20, z: 0, poise: 250,
+    hp: 10500, dmg: 46, speed: 6.7, scale: 1.56, x: 20, z: 0, poise: 250,
     rewardRc: 1050, rewardBudget: 1150, xp: 920,
   },
   // Ghoul Act 2 CCG rakibi
@@ -346,7 +399,7 @@ export const BOSS_DEFS = {
     id: 'demir_komutan', name: 'Başkomutan Ren', title: 'Arata II Süvarisi',
     rank: 'SS', faction: 'ccg', rc: 'koukaku', zone: 'metro',
     weaponId: 'aegis_isik', weaponMode: 0, outfitId: 'night_ops', hairStyle: 'slick', hairColor: 0x191d28, armorTier: 2, arata: true,
-    hp: 15400, dmg: 40, speed: 6.4, scale: 1.44, x: 18, z: 0, poise: 210,
+    hp: 7400, dmg: 40, speed: 6.4, scale: 1.44, x: 18, z: 0, poise: 210,
     rewardRc: 700, rewardBudget: 0, xp: 640,
   },
 };
@@ -361,7 +414,11 @@ export const MAIN_QUESTS = {
         lines: [
           'Bu yağmurlu gecede 20. Bölge yeniden huzursuz. CCG devriyeleri kalkanlı birliklerle ana caddeyi sıkılaştırdı.',
           'Açlığını kontrol altında tut; ihtiyaç duyduğunda Anteiku kahvesi ve sığınak seni bekler.',
-          'İpucu: Darbeden hemen önce ATIL ile Mükemmel Kaçış yap ya da SAVUŞ tuşuyla saldırıyı kırıp karşı duruş boz!',
+          'İpucu: Altın parıltılı saldırıları SAVUŞ ile kır, kırmızı saldırılardan ATIL ile kaçın. SALDIR tuşuna basılı tutarsan kalkan kıran Ağır Darbe vurursun!',
+        ],
+        choices: [
+          { label: 'Sivilleri koruyup Anteiku\'yu savunacağım.', effect: 'morality', value: 2, reply: 'Müdür Kenji başını salladı: "Barışı seçenler bu bölgenin umududur." (+2 Koruyucu)' },
+          { label: 'Yoluma çıkan her tehdidi ezerim.', effect: 'rc', value: 50, reply: 'Müdür Kenji iç çekti: "Öfke güç verir ama bedeli ağırdır." (+50 RC, -2 Ahlak)', secondEffect: { effect: 'morality', value: -2 } },
         ],
       },
     },
@@ -374,6 +431,10 @@ export const MAIN_QUESTS = {
         lines: [
           'RC akışın güçlendi. Kuzey Bulvarı\'nda "Gümüş Tırpan" lakaplı Dedektif Takahashi görüldü.',
           'Duruş çubuğunu savuşturma ve ağır darbelerle kırarsan tek hamlede Bitirici vurabilirsin.',
+        ],
+        choices: [
+          { label: 'Kontrollü savaşacağım; dikkat çekmeyeceğim.', effect: 'morality', value: 2, reply: 'Müdür Kenji: "Disiplin seni ayakta tutacak." (+2 Koruyucu)' },
+          { label: 'Takahashi\'yi doğrudan ben kışkırtacağım.', effect: 'threat', value: 3, reply: 'Müdür Kenji: "Cesursun... CCG artık adını bilecek." (+3 Tehdit, +65 RC)', secondEffect: { effect: 'rc', value: 65 } },
         ],
       },
     },
@@ -446,6 +507,10 @@ export const MAIN_QUESTS = {
           'CRc gaz bombası ve duvar arkası RC Tarayıcı emrinde. Ayrıca SAVUŞ tuşuyla ağır darbeleri kırabilirsin.',
           'Üç Ghoul etkisiz hâle getir; ardından Teknisyen Sato sana yeni bir Quinque üretsin.',
         ],
+        choices: [
+          { label: 'Önceliğim sivillerin tahliyesi ve güvenliği.', effect: 'budget', value: 60, reply: 'Başmüfettiş Kuroda: "Örnek bir dedektif tavrı. Ek saha ödeneği onaylandı." (+60 Bütçe)' },
+          { label: 'Doğrudan av bölgesine girip baskı kuracağım.', effect: 'threat', value: 3, reply: 'Başmüfettiş Kuroda: "Hızlı ve kararlı. Terfi dosyana işledim." (+3 Rütbe)' },
+        ],
       },
     },
     {
@@ -460,6 +525,10 @@ export const MAIN_QUESTS = {
         lines: [
           'Harika işçilik! Çift modlu silahla MOD tuşundan anında form değiştirebilir, Cephanelikten modül çipi takabilirsin.',
           'Doğu Depo Meydanı\'ndan acil çağrı var: A derece "Kızıl Sırtlan" devriyelerimizi kıstırmış!',
+        ],
+        choices: [
+          { label: 'Ek mühimmat bütçesi talep ediyorum.', effect: 'budget', value: 75, reply: 'Teknisyen Sato: "Şube onayladı, iyi değerlendir!" (+75 Bütçe)' },
+          { label: 'Vakit kaybetmeden hedefi tek başıma kapatırım.', effect: 'threat', value: 3, reply: 'Teknisyen Sato: "Merkez bu özgüveni seviyor. Dikkatli ol!" (+3 Rütbe)' },
         ],
       },
     },
@@ -539,9 +608,9 @@ export const BOUNTIES = {
 };
 
 export const GRAPHICS_PRESETS = {
-  low: { dpr: 1.0, shadows: false, shadowSize: 512, rainCount: 380, ripples: false, fogDensity: 0.015, outlines: false },
-  medium: { dpr: 1.35, shadows: true, shadowSize: 1024, rainCount: 850, ripples: true, fogDensity: 0.013, outlines: true },
-  high: { dpr: 1.75, shadows: true, shadowSize: 2048, rainCount: 1500, ripples: true, fogDensity: 0.0115, outlines: true },
+  low: { dpr: 1.0, shadows: false, shadowSize: 512, rainCount: 380, ripples: false, fogDensity: 0.0095, outlines: false },
+  medium: { dpr: 1.35, shadows: true, shadowSize: 1024, rainCount: 850, ripples: true, fogDensity: 0.0082, outlines: true },
+  high: { dpr: 1.75, shadows: true, shadowSize: 2048, rainCount: 1500, ripples: true, fogDensity: 0.0072, outlines: true },
 };
 
 export const DEFAULT_SETTINGS = {

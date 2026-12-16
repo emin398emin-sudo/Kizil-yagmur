@@ -1,5 +1,5 @@
 import * as THREE from '../three.js';
-import { WORLD, LANDMARKS, OVERPASS } from '../config.js';
+import { WORLD, LANDMARKS, OVERPASS, SECTORS } from '../config.js';
 import {
   createToonMaterial,
   createAsphaltTexture,
@@ -94,7 +94,7 @@ export function buildWorld(parent, collision, maxAniso = 4) {
   // 2. Merkez Yağmur Meydanı + anıt
   const plaza = new THREE.Mesh(
     new THREE.PlaneGeometry(WORLD.plazaHalf * 2, WORLD.plazaHalf * 2),
-    createToonMaterial({ color: 0x1b2130 })
+    createToonMaterial({ color: 0x343f56 })
   );
   plaza.rotation.x = -Math.PI / 2;
   plaza.position.y = 0.022;
@@ -103,7 +103,7 @@ export function buildWorld(parent, collision, maxAniso = 4) {
 
   const fountainBase = new THREE.Mesh(
     new THREE.CylinderGeometry(3.4, 3.8, 0.7, 12),
-    createToonMaterial({ color: 0x2c3448 })
+    createToonMaterial({ color: 0x424e68 })
   );
   fountainBase.position.set(0, 0.35, 0);
   fountainBase.castShadow = true;
@@ -164,7 +164,7 @@ export function buildWorld(parent, collision, maxAniso = 4) {
     [-68, -9.8, 88, 3.2], [-68, 9.8, 88, 3.2],
     [68, -9.8, 88, 3.2], [68, 9.8, 88, 3.2],
   ].map(([x, z, w, d]) => ({ x, y: 0.07, z, sx: w, sy: 0.14, sz: d }));
-  makeInstanced(parent, unitBox, createToonMaterial({ color: 0x202636 }), swTransforms, false, true);
+  makeInstanced(parent, unitBox, createToonMaterial({ color: 0x3e4960 }), swTransforms, false, true);
 
   // 5. ANTEIKU (Ghoul Üssü)
   const anteiku = new THREE.Mesh(
@@ -193,7 +193,7 @@ export function buildWorld(parent, collision, maxAniso = 4) {
   anteikuSign.rotation.y = Math.PI;
   parent.add(anteikuSign);
 
-  const anteikuLight = new THREE.PointLight(0xffa43b, 42, 30, 1.5);
+  const anteikuLight = new THREE.PointLight(0xffa43b, 18, 28, 1.8);
   anteikuLight.position.set(-42, 6, 33);
   parent.add(anteikuLight);
   beacons.push(_createInteractBeacon(parent, LANDMARKS.anteiku.x, LANDMARKS.anteiku.z, 0xffae34));
@@ -223,7 +223,7 @@ export function buildWorld(parent, collision, maxAniso = 4) {
   ccgSign.position.set(46, 6.6, -39.8);
   parent.add(ccgSign);
 
-  const ccgLight = new THREE.PointLight(0x3ad6ff, 44, 34, 1.5);
+  const ccgLight = new THREE.PointLight(0x4cc4f0, 14, 28, 1.8);
   ccgLight.position.set(46, 7, -34);
   parent.add(ccgLight);
   beacons.push(_createInteractBeacon(parent, LANDMARKS.ccg.x, LANDMARKS.ccg.z, 0x2fd6ff));
@@ -255,7 +255,7 @@ export function buildWorld(parent, collision, maxAniso = 4) {
   );
   metroSign.position.set(mx, 4.5, mz - 1.15);
   parent.add(metroSign);
-  const metroLight = new THREE.PointLight(0xa855f7, 28, 22, 1.5);
+  const metroLight = new THREE.PointLight(0xa855f7, 12, 22, 1.8);
   metroLight.position.set(mx, 3.2, mz - 2.0);
   parent.add(metroLight);
   collision.addBox(mx, mz - 6.1, 7.2, 0.9, 4.0, true);
@@ -334,7 +334,7 @@ export function buildWorld(parent, collision, maxAniso = 4) {
     viaParts.push({ x: px, y: viaY * 0.5, z: viaZ, sx: 1.8, sy: viaY, sz: 1.8 });
     collision.addCircleAsBox(px, viaZ, 1.0, viaY, true);
   }
-  makeInstanced(parent, unitBox, createToonMaterial({ color: 0x1b2232 }), viaParts, false, false);
+  makeInstanced(parent, unitBox, createToonMaterial({ color: 0x2e3950 }), viaParts, false, false);
 
   const trainGroup = new THREE.Group();
   const carMat = createToonMaterial({ color: 0x111722 });
@@ -382,9 +382,9 @@ export function buildWorld(parent, collision, maxAniso = 4) {
     roofTransforms.push({ x, y: h + 0.175, z, sx: w + 0.24, sy: 0.35, sz: d + 0.24 });
     roofTransforms.push({ x: x + w * 0.12, y: h + 1.05, z: z - d * 0.1, sx: w * 0.35, sy: 1.5, sz: d * 0.35 });
 
-    if (idx % 3 === 0) {
+    if (idx % 2 === 0) {
       const [label, colCss, colHex] = NEON_LABELS[idx % NEON_LABELS.length];
-      const vertical = idx % 6 === 0;
+      const vertical = idx % 4 === 0;
       const sTex = createNeonSignTexture(label, colCss, '#0a0812', vertical);
       const sign = new THREE.Mesh(
         new THREE.PlaneGeometry(vertical ? 1.8 : 5.4, vertical ? 6.2 : 1.7),
@@ -410,13 +410,13 @@ export function buildWorld(parent, collision, maxAniso = 4) {
     makeInstanced(
       parent,
       unitBox,
-      createToonMaterial({ map, emissive: 0xffffff, emissiveMap, emissiveIntensity: 0.85, color: 0xffffff }),
+      createToonMaterial({ map, emissive: 0xffffff, emissiveMap, emissiveIntensity: 1.05, color: 0xeaf0ff }),
       buckets[v],
       true,
       true
     );
   }
-  makeInstanced(parent, unitBox, createToonMaterial({ color: 0x10141f }), roofTransforms);
+  makeInstanced(parent, unitBox, createToonMaterial({ color: 0x262f42 }), roofTransforms);
 
   // 9. Konteynerler, otomatlar ve park edilmiş araçlar
   const cCols = [0x6e2329, 0x20405a, 0x2f4836, 0x5c3e1e];
@@ -535,27 +535,27 @@ export function buildWorld(parent, collision, maxAniso = 4) {
   };
   for (let d = -96; d <= 96; d += 24) {
     if (Math.abs(d) <= 22) continue;
-    addLamp(-10.2, d, d > 0 ? 0xffb86c : 0x74d4ff);
-    addLamp(10.2, d, d < 0 ? 0x74d4ff : 0xff758f);
-    addLamp(d, -10.2, 0x74d4ff);
-    addLamp(d, 10.2, 0xffb86c);
+    addLamp(-10.2, d, d > 0 ? 0xffc978 : 0x8be0ff);
+    addLamp(10.2, d, d < 0 ? 0x8be0ff : 0xff8aa3);
+    addLamp(d, -10.2, 0x8be0ff);
+    addLamp(d, 10.2, 0xffc978);
   }
   [[-20, -20, 0xff4d6d], [20, -20, 0x4cc9f0], [-20, 20, 0xffbe76], [20, 20, 0xff4d6d]].forEach(([x, z, col]) => {
     addLamp(x, z, col, 8.5);
   });
 
-  makeInstanced(parent, new THREE.CylinderGeometry(0.09, 0.14, 6.4, 6), createToonMaterial({ color: 0x1f2533 }), poleT);
+  makeInstanced(parent, new THREE.CylinderGeometry(0.09, 0.14, 6.4, 6), createToonMaterial({ color: 0x364158 }), poleT);
   makeInstanced(parent, new THREE.SphereGeometry(0.24, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbT);
   makeInstanced(
     parent,
     new THREE.ConeGeometry(3.2, 6.2, 10, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.075, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
     coneT
   );
   makeInstanced(
     parent,
     stripeGeo,
-    new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending }),
+    new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: 0.30, depthWrite: false, blending: THREE.AdditiveBlending }),
     puddleT.concat(reflectionTransforms)
   );
 
@@ -569,10 +569,10 @@ export function buildWorld(parent, collision, maxAniso = 4) {
     silT.push({ x: -126, y: h2 / 2, z: i, sx: 14, sy: h2, sz: 16 });
     silT.push({ x: 126, y: h1 / 2, z: i, sx: 14, sy: h1, sz: 16 });
   }
-  makeInstanced(parent, unitBox, new THREE.MeshBasicMaterial({ color: 0x0a0d16 }), silT);
+  makeInstanced(parent, unitBox, new THREE.MeshBasicMaterial({ color: 0x1b263e }), silT);
 
   const towerGeo = new THREE.ConeGeometry(4.5, 92, 4);
-  const towerMat = new THREE.MeshBasicMaterial({ color: 0x101522, fog: false });
+  const towerMat = new THREE.MeshBasicMaterial({ color: 0x222c46, fog: false });
   const blinkMat = new THREE.MeshBasicMaterial({ color: 0xff1e38, fog: false });
   [[95, -142], [-108, 138]].forEach(([tx, tz]) => {
     const spire = new THREE.Mesh(towerGeo, towerMat);
@@ -583,6 +583,103 @@ export function buildWorld(parent, collision, maxAniso = 4) {
     parent.add(tip);
     beacons.push({ mesh: tip, type: 'blink' });
   });
+
+  // 11b. Trafik ışıkları (merkez meydan giriş köşeleri)
+  const tlPoleMat = createToonMaterial({ color: 0x2e384d });
+  const tlBoxMat = createToonMaterial({ color: 0x151b28 });
+  const tlRedMat = new THREE.MeshBasicMaterial({ color: 0xff2e4c });
+  const tlAmberMat = new THREE.MeshBasicMaterial({ color: 0xffc845 });
+  const tlGreenMat = new THREE.MeshBasicMaterial({ color: 0x2ee59d });
+  const trafficCoords = [[-11.2, -24.0, 0], [11.2, -24.0, Math.PI], [-11.2, 24.0, 0], [11.2, 24.0, Math.PI]];
+  const tlPoleGeo = new THREE.CylinderGeometry(0.11, 0.15, 5.4, 6);
+  const tlBulbGeo = new THREE.SphereGeometry(0.16, 6, 6);
+  trafficCoords.forEach(([tx, tz, rot]) => {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(tlPoleGeo, tlPoleMat);
+    pole.position.y = 2.7;
+    const arm = new THREE.Mesh(unitBox, tlPoleMat);
+    arm.scale.set(2.4, 0.14, 0.14);
+    arm.position.set(1.15, 5.1, 0);
+    const head = new THREE.Mesh(unitBox, tlBoxMat);
+    head.scale.set(1.3, 0.48, 0.36);
+    head.position.set(1.75, 5.1, 0);
+    const rB = new THREE.Mesh(tlBulbGeo, tlRedMat); rB.position.set(1.38, 5.1, 0.18);
+    const aB = new THREE.Mesh(tlBulbGeo, tlAmberMat); aB.position.set(1.75, 5.1, 0.18);
+    const gB = new THREE.Mesh(tlBulbGeo, tlGreenMat); gB.position.set(2.12, 5.1, 0.18);
+    g.add(pole, arm, head, rB, aB, gB);
+    g.position.set(tx, 0, tz);
+    g.rotation.y = rot;
+    parent.add(g);
+    collision.addCircleAsBox(tx, tz, 0.24, 5.4, false);
+  });
+
+  // 11c. Park edilmiş 2 devriye aracı (kırmızı/mavi çakar lambalı)
+  const patrolBeacons = [];
+  const pBodyMat = createToonMaterial({ color: 0xeaf0f8 });
+  const pDarkMat = createToonMaterial({ color: 0x161c2a });
+  const pRedMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
+  const pBlueMat = new THREE.MeshBasicMaterial({ color: 0x2fd6ff });
+  const patrolSpecs = [[-6.2, -30, 0], [6.2, 29, Math.PI]];
+  patrolSpecs.forEach(([px, pz, rot], idx) => {
+    const pg = new THREE.Group();
+    const lower = new THREE.Mesh(unitBox, pDarkMat);
+    lower.scale.set(2.05, 0.56, 4.35);
+    lower.position.y = 0.56;
+    const mid = new THREE.Mesh(unitBox, pBodyMat);
+    mid.scale.set(2.0, 0.42, 4.25);
+    mid.position.y = 0.96;
+    const cabin = new THREE.Mesh(unitBox, pBodyMat);
+    cabin.scale.set(1.72, 0.56, 2.05);
+    cabin.position.set(0, 1.44, -0.15);
+    const barR = new THREE.Mesh(unitBox, pRedMat.clone());
+    barR.scale.set(0.46, 0.16, 0.26);
+    barR.position.set(-0.28, 1.80, -0.05);
+    const barB = new THREE.Mesh(unitBox, pBlueMat.clone());
+    barB.scale.set(0.46, 0.16, 0.26);
+    barB.position.set(0.28, 1.80, -0.05);
+    const glowR = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff1e42, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glowR.scale.set(2.4, 2.4, 1);
+    glowR.position.copy(barR.position);
+    const glowB = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x2fd6ff, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glowB.scale.set(2.4, 2.4, 1);
+    glowB.position.copy(barB.position);
+    pg.add(lower, mid, cabin, barR, barB, glowR, glowB);
+    pg.position.set(px, 0, pz);
+    pg.rotation.y = rot;
+    parent.add(pg);
+    collision.addBox(px, pz, 2.15, 4.45, 1.85, false);
+    patrolBeacons.push({ barR, barB, glowR, glowB, phase: idx * Math.PI });
+  });
+
+  // 11d. 4 Bölge Kontrol (Sector) halkaları + ışık sütunları
+  const sectorVisuals = SECTORS.map((sec) => {
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffae34, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(sec.radius - 0.55, sec.radius, 36), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(sec.x, 0.045, sec.z);
+    parent.add(ring);
+    const pillarMat = new THREE.MeshBasicMaterial({ color: 0xffae34, transparent: true, opacity: 0.075, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(sec.radius * 0.22, sec.radius * 0.36, 26, 16, 1, true), pillarMat);
+    pillar.position.set(sec.x, 13, sec.z);
+    parent.add(pillar);
+    return { id: sec.id, ring, ringMat, pillar, pillarMat };
+  });
+
+  // 11e. 3D Görev Yön Oku (oyuncu üstü) + Hedef Işık Sütunu
+  const wpArrow = new THREE.Group();
+  const wpConeMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.92, depthWrite: false });
+  const wpConeGeo = new THREE.ConeGeometry(0.24, 0.62, 6);
+  wpConeGeo.rotateX(Math.PI / 2);
+  const wpCone = new THREE.Mesh(wpConeGeo, wpConeMat);
+  wpCone.position.set(0, 0, 0.95);
+  wpArrow.add(wpCone);
+  wpArrow.visible = false;
+  parent.add(wpArrow);
+
+  const wpBeamMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const wpBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.35, 42, 12, 1, true), wpBeamMat);
+  wpBeam.visible = false;
+  parent.add(wpBeam);
 
   // 12. Sisli dolunay (oyuncuyu XZ ekseninde takip eder, kamera far kesmez!)
   const moonGroup = new THREE.Group();
@@ -606,6 +703,44 @@ export function buildWorld(parent, collision, maxAniso = 4) {
       moonMat.color.setHex(active ? 0xff2244 : 0xffe8e0);
       haloMat.color.setHex(active ? 0xff002b : 0xff6b81);
       haloMat.opacity = active ? 0.62 : 0.34;
+      skyDome.material.color.setHex(active ? 0xff7a90 : 0xffffff);
+    },
+    updateSectors(capturedArr, activeSectorId, time) {
+      const capSet = new Set(Array.isArray(capturedArr) ? capturedArr : []);
+      for (let i = 0; i < sectorVisuals.length; i++) {
+        const sv = sectorVisuals[i];
+        const isCap = capSet.has(sv.id);
+        const isAct = activeSectorId === sv.id;
+        const col = isCap ? 0x2ee59d : isAct ? 0xff2549 : 0xffae34;
+        sv.ringMat.color.setHex(col);
+        sv.pillarMat.color.setHex(col);
+        const pulse = isAct ? 0.5 + 0.5 * Math.sin(time * 7) : 0.5 + 0.5 * Math.sin(time * 2 + i);
+        sv.ringMat.opacity = isCap ? 0.24 : isAct ? (0.48 + pulse * 0.36) : (0.28 + pulse * 0.18);
+        sv.pillarMat.opacity = isCap ? 0.03 : isAct ? (0.10 + pulse * 0.09) : (0.045 + pulse * 0.03);
+      }
+    },
+    updateWaypoint(playerPos, target, time, colorHex = 0xffd166) {
+      if (!playerPos || !target) {
+        wpArrow.visible = false;
+        wpBeam.visible = false;
+        return;
+      }
+      const dx = target.x - playerPos.x;
+      const dz = target.z - playerPos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 4.5) {
+        wpArrow.visible = false;
+        wpBeam.visible = false;
+        return;
+      }
+      wpConeMat.color.setHex(colorHex);
+      wpBeamMat.color.setHex(colorHex);
+      wpArrow.visible = true;
+      wpArrow.position.set(playerPos.x, (playerPos.y || 0) + 2.45 + Math.sin(time * 4.5) * 0.08, playerPos.z);
+      wpArrow.rotation.y = Math.atan2(dx, dz);
+      wpBeam.visible = d > 9.0;
+      wpBeam.position.set(target.x, 21, target.z);
+      wpBeamMat.opacity = 0.11 + Math.sin(time * 3.2) * 0.05;
     },
     breakProp(prop) {
       if (!prop || prop.broken) return false;
@@ -634,6 +769,22 @@ export function buildWorld(parent, collision, maxAniso = 4) {
           b.mesh.visible = Math.sin(time * 3.2) > 0;
         }
       }
+
+      // Devriye araçları kırmızı/mavi çakar
+      for (let i = 0; i < patrolBeacons.length; i++) {
+        const pb = patrolBeacons[i];
+        const redOn = Math.sin(time * 9.5 + pb.phase) > 0;
+        pb.barR.visible = redOn;
+        pb.glowR.visible = redOn;
+        pb.barB.visible = !redOn;
+        pb.glowB.visible = !redOn;
+      }
+
+      // Trafik ışığı döngüsü
+      const tlCycle = time % 9;
+      tlRedMat.color.setHex(tlCycle < 4.2 ? 0xff2e4c : 0x3b121a);
+      tlAmberMat.color.setHex(tlCycle >= 4.2 && tlCycle < 5.0 ? 0xffc845 : 0x3a2e10);
+      tlGreenMat.color.setHex(tlCycle >= 5.0 ? 0x2ee59d : 0x103828);
 
       // Metro treni animasyonu
       trainX += 26 * dt;

@@ -1,4 +1,4 @@
-import { LANDMARKS, WORLD, OVERPASS, METRO_ZONE, TOWER_ZONE } from '../config.js';
+import { LANDMARKS, WORLD, OVERPASS, METRO_ZONE, TOWER_ZONE, SECTORS } from '../config.js';
 
 const BAKE_SIZE = 480;
 
@@ -26,18 +26,18 @@ export class Minimap {
       const toX = (wx) => (wx + WORLD.half) * s;
       const toY = (wz) => (wz + WORLD.half) * s;
 
-      ctx.fillStyle = '#090d16';
+      ctx.fillStyle = '#111a2e';
       ctx.fillRect(0, 0, BAKE_SIZE, BAKE_SIZE);
 
       // Ana caddeler
-      ctx.fillStyle = '#182032';
+      ctx.fillStyle = '#24314a';
       const rw = WORLD.roadWidth * s;
       ctx.fillRect(toX(0) - rw * 0.5, 0, rw, BAKE_SIZE);
       ctx.fillRect(0, toY(0) - rw * 0.5, BAKE_SIZE, rw);
 
       // Merkez meydan
       const ps = WORLD.plazaHalf * 2 * s;
-      ctx.fillStyle = '#202940';
+      ctx.fillStyle = '#2f3f5e';
       ctx.fillRect(toX(0) - ps * 0.5, toY(0) - ps * 0.5, ps, ps);
 
       // Binalar
@@ -47,7 +47,7 @@ export class Minimap {
         const by = toY(b.z);
         const bw = b.w * s;
         const bd = b.d * s;
-        ctx.fillStyle = b.color || '#1c2438';
+        ctx.fillStyle = b.color || '#3c4d6e';
         ctx.fillRect(bx - bw * 0.5, by - bd * 0.5, bw, bd);
       }
 
@@ -98,7 +98,7 @@ export class Minimap {
     const scale = (w * 0.48) / activeRange;
 
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = zone === 'metro' ? '#0b111b' : zone === 'tower' ? '#140812' : '#090d16';
+    ctx.fillStyle = zone === 'metro' ? '#121c30' : zone === 'tower' ? '#210e1d' : '#111a2e';
     ctx.fillRect(0, 0, w, h);
 
     const toMap = (wx, wz) => ({
@@ -115,6 +115,22 @@ export class Minimap {
         try {
           ctx.drawImage(this.bakedCanvas, sx, sy, srcSize, srcSize, 0, 0, w, h);
         } catch { /* mock fallback */ }
+      }
+      const capSet = new Set(player.capturedSectors || []);
+      const activeSectorId = opts.activeSectorId || null;
+      for (let i = 0; i < SECTORS.length; i++) {
+        const sec = SECTORS[i];
+        const sp = toMap(sec.x, sec.z);
+        const sr = sec.radius * scale;
+        const isCap = capSet.has(sec.id);
+        const isAct = activeSectorId === sec.id;
+        ctx.fillStyle = isCap ? 'rgba(46, 229, 157, 0.14)' : isAct ? 'rgba(255, 37, 73, 0.22)' : 'rgba(255, 174, 52, 0.12)';
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isCap ? '#2ee59d' : isAct ? '#ff2549' : '#ffae34';
+        ctx.lineWidth = isAct ? 2.0 : 1.3;
+        ctx.stroke();
       }
       this._dot(ctx, toMap(LANDMARKS.anteiku.x, LANDMARKS.anteiku.z), 4.2, '#ffae34');
       this._dot(ctx, toMap(LANDMARKS.ccg.x, LANDMARKS.ccg.z), 4.2, '#2fd6ff');
@@ -223,14 +239,14 @@ export class Minimap {
     ctx.restore();
   }
 
-  renderFullMap(canvas, player, enemies, questTarget) {
+  renderFullMap(canvas, player, enemies, questTarget, activeSectorId = null) {
     if (!canvas) return;
     const ctx = canvas.getContext?.('2d');
     if (!ctx) return;
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#090d16';
+    ctx.fillStyle = '#111a2e';
     ctx.fillRect(0, 0, w, h);
 
     if (this.bakedCanvas && typeof ctx.drawImage === 'function') {
@@ -239,6 +255,23 @@ export class Minimap {
 
     const toX = (wx) => ((wx + WORLD.half) / WORLD.size) * w;
     const toY = (wz) => ((wz + WORLD.half) / WORLD.size) * h;
+
+    const capSet = new Set(player?.capturedSectors || []);
+    for (let i = 0; i < SECTORS.length; i++) {
+      const sec = SECTORS[i];
+      const sx = toX(sec.x);
+      const sy = toY(sec.z);
+      const sr = (sec.radius / WORLD.size) * w;
+      const isCap = capSet.has(sec.id);
+      const isAct = activeSectorId === sec.id;
+      ctx.fillStyle = isCap ? 'rgba(46, 229, 157, 0.16)' : isAct ? 'rgba(255, 37, 73, 0.24)' : 'rgba(255, 174, 52, 0.14)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = isCap ? '#2ee59d' : isAct ? '#ff2549' : '#ffae34';
+      ctx.lineWidth = isAct ? 2.2 : 1.5;
+      ctx.stroke();
+    }
 
     const marks = [
       { lm: LANDMARKS.anteiku, col: '#ffae34', lbl: 'Anteiku' },

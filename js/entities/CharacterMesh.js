@@ -1,7 +1,24 @@
 import * as THREE from '../three.js';
 import { OUTFITS, QUINQUE_MAP } from '../config.js';
-import { createToonMaterial, createOutfitTexture, createFaceTexture } from '../world/Textures.js';
-import { boxGeo, taperBoxGeo, cylGeo, coneGeo, circleGeo, planeGeo, sharedMat, disposeSubtree } from './GeometryCache.js';
+import {
+  createToonMaterial,
+  getV32Texture,
+  createAnimeFaceTexture,
+} from '../world/Textures.js';
+import {
+  cachedGeo,
+  boxGeo,
+  circleGeo,
+  sphereGeo,
+  loftRings,
+  curvedShellGeo,
+  hairStrandGeo,
+  addSmoothMesh,
+  getOutlineMats,
+  shadeHex,
+  sharedMat,
+  disposeSubtree,
+} from './GeometryCache.js';
 import {
   buildKaguneMesh,
   animateKagune,
@@ -12,8 +29,99 @@ import {
   buildArmorMesh,
 } from './KaguneQuinque.js';
 
-function getOutlineMat() {
-  return sharedMat('outline_black', () => new THREE.MeshBasicMaterial({ color: 0x05060a, side: THREE.BackSide }));
+function _resolveBodyMode(outfitId, faction) {
+  if (outfitId === 'ward_drifter') return 'hoodie';
+  if (outfitId === 'std_trench' || outfitId === 'special_coat' || outfitId === 'night_ops' || outfitId === 'aogiri_cloak') return 'trench';
+  if (outfitId === 'night_suit' || outfitId === 'anteiku_waiter' || outfitId === 'tac_vest') return 'undersuit';
+  return faction === 'ccg' ? 'trench' : 'hoodie';
+}
+
+function _buildHairStyleGeos(style) {
+  const cap = cachedGeo('h_cap_base', () => loftRings([
+    { y: -0.068, z: -0.028, rx: 0.102, rzF: 0.056, rzB: 0.102 },
+    { y: -0.008, z: -0.018, rx: 0.118, rzF: 0.090, rzB: 0.120 },
+    { y: 0.048, z: -0.008, rx: 0.126, rzF: 0.118, rzB: 0.130 },
+    { y: 0.104, z: -0.008, rx: 0.116, rzF: 0.110, rzB: 0.124 },
+    { y: 0.144, z: -0.006, rx: 0.078, rzF: 0.072, rzB: 0.086 },
+    { y: 0.162, z: -0.003, rx: 0.016, rzF: 0.016, rzB: 0.016 },
+  ], 14));
+
+  const locks = [];
+  const push = (id, pts, wr, wp, rd, opts = {}) => {
+    locks.push({
+      geo: cachedGeo(`hs_${style}_${id}`, () => hairStrandGeo(pts, wr, wp, rd, 5)),
+      dark: !!opts.dark,
+      inner: !!opts.inner,
+    });
+  };
+
+  // Ortak ön kâkül & şakak tutamları
+  const bangDrop = style === 'slick' ? 0.08 : style === 'bob' ? -0.004 : 0.020;
+  const bangSweep = style === 'swept' ? 0.036 : style === 'slick' ? 0.0 : -0.008;
+  if (style !== 'slick') {
+    push('b0', [[0.004, 0.142, 0.062], [0.002 + bangSweep * 0.3, 0.114, 0.122], [-0.010 + bangSweep * 0.7, 0.068, 0.132], [-0.018 + bangSweep, bangDrop, 0.123]], 0.036, 0.044, 0.015, { inner: true });
+    push('b1', [[-0.030, 0.140, 0.058], [-0.046 + bangSweep * 0.3, 0.108, 0.116], [-0.058 + bangSweep * 0.6, 0.064, 0.125], [-0.052 + bangSweep, bangDrop, 0.118]], 0.040, 0.048, 0.016, { inner: true });
+    push('b2', [[0.036, 0.140, 0.056], [0.054 + bangSweep * 0.2, 0.106, 0.114], [0.066 + bangSweep * 0.5, 0.062, 0.124], [0.058 + bangSweep * 0.8, bangDrop - 0.004, 0.117]], 0.042, 0.050, 0.016, { inner: true });
+    push('b3', [[-0.064, 0.132, 0.042], [-0.088, 0.094, 0.096], [-0.104, 0.042, 0.104], [-0.094, -0.014, 0.098]], 0.044, 0.052, 0.016);
+    push('b4', [[0.068, 0.132, 0.040], [0.092, 0.094, 0.094], [0.106, 0.042, 0.102], [0.096, -0.012, 0.096]], 0.044, 0.052, 0.016);
+    push('b5', [[0.022, 0.146, 0.072], [0.030 + bangSweep * 0.2, 0.122, 0.128], [0.028 + bangSweep * 0.4, 0.078, 0.137], [0.018 + bangSweep * 0.6, bangDrop + 0.014, 0.130]], 0.024, 0.030, 0.012, { inner: true });
+  } else {
+    // Geriye taranmış şık tepe dalgası
+    for (const s of [-0.055, 0, 0.055]) {
+      push(`sl_${s}`, [[s, 0.132, 0.078], [s * 1.05, 0.174, 0.028], [s * 1.1, 0.172, -0.058], [s * 1.15, 0.118, -0.142]], 0.056, 0.064, 0.018);
+    }
+  }
+
+  // Yan çerçeve tutamları
+  const sideLen = style === 'bob' ? -0.145 : style === 'slick' ? -0.032 : -0.082;
+  for (const s of [-1, 1]) {
+    push(`s1_${s}`, [[s * 0.082, 0.118, 0.015], [s * 0.122, 0.068, 0.052], [s * 0.128, -0.006, 0.056], [s * (style === 'bob' ? 0.116 : 0.104), sideLen, 0.048]], 0.046, 0.054, 0.017);
+    push(`s2_${s}`, [[s * 0.090, 0.106, -0.020], [s * 0.132, 0.048, 0.008], [s * 0.136, -0.024, 0.010], [s * (style === 'bob' ? 0.124 : 0.112), sideLen - 0.014, 0.008]], 0.052, 0.058, 0.018, { dark: true });
+    if (style === 'spiky') {
+      push(`s3_${s}`, [[s * 0.080, 0.132, -0.005], [s * 0.138, 0.096, 0.020], [s * 0.162, 0.038, 0.012], [s * 0.150, -0.024, 0.000]], 0.044, 0.050, 0.016);
+    }
+  }
+
+  // Tepe dikenleri (stilden stile belirgin siluet farkı)
+  if (style === 'spiky') {
+    push('c0', [[0.00, 0.144, -0.005], [-0.018, 0.184, 0.008], [-0.046, 0.202, -0.016], [-0.080, 0.204, -0.048]], 0.056, 0.064, 0.020);
+    push('c1', [[0.020, 0.144, 0.000], [0.052, 0.182, -0.006], [0.086, 0.192, -0.032], [0.118, 0.182, -0.064]], 0.056, 0.064, 0.020);
+    push('c2', [[-0.022, 0.142, -0.016], [-0.070, 0.176, -0.024], [-0.108, 0.178, -0.044], [-0.136, 0.154, -0.072]], 0.056, 0.064, 0.020);
+    push('c3', [[0.00, 0.140, -0.028], [0.008, 0.172, -0.074], [0.014, 0.164, -0.128], [0.018, 0.122, -0.174]], 0.068, 0.076, 0.022);
+    push('c4', [[0.040, 0.136, -0.038], [0.084, 0.156, -0.084], [0.126, 0.134, -0.132], [0.152, 0.084, -0.164]], 0.060, 0.068, 0.020);
+    push('c5', [[-0.040, 0.136, -0.038], [-0.084, 0.156, -0.084], [-0.126, 0.134, -0.132], [-0.152, 0.084, -0.164]], 0.060, 0.068, 0.020);
+    push('c6', [[0.00, 0.148, 0.032], [0.018, 0.178, 0.060], [0.044, 0.188, 0.092], [0.072, 0.170, 0.118]], 0.038, 0.044, 0.016, { inner: true });
+  } else if (style === 'swept') {
+    push('c0', [[-0.04, 0.146, 0.02], [0.01, 0.176, 0.00], [0.06, 0.178, -0.04], [0.11, 0.152, -0.09]], 0.056, 0.066, 0.020);
+    push('c1', [[0.00, 0.144, -0.01], [0.04, 0.170, -0.05], [0.09, 0.158, -0.10], [0.13, 0.118, -0.14]], 0.060, 0.068, 0.020);
+    push('c2', [[-0.05, 0.138, -0.02], [-0.08, 0.158, -0.06], [-0.10, 0.134, -0.11], [-0.11, 0.088, -0.14]], 0.056, 0.064, 0.018);
+  }
+
+  // Arka ense tutamları
+  const backAngles = [-0.96, -0.58, -0.22, 0.14, 0.50, 0.88];
+  const backDropBase = style === 'bob' ? -0.178 : style === 'slick' ? -0.082 : -0.126;
+  backAngles.forEach((a, i) => {
+    const sa = Math.sin(a), ca = Math.cos(a);
+    const flare = style === 'spiky' ? (i % 2 === 0 ? 0.036 : 0.020) : 0.014;
+    const drop = backDropBase - (i === 2 || i === 3 ? 0.020 : 0);
+    push(`bk_${i}`, [
+      [sa * 0.084, 0.090, -ca * 0.090],
+      [sa * 0.128, 0.024, -ca * 0.134],
+      [sa * (0.128 + flare * 0.4), -0.052, -ca * (0.132 + flare)],
+      [sa * (0.108 + flare * 0.9), drop, -ca * (0.104 + flare * 1.4)],
+    ], 0.064, 0.074, 0.021, { dark: i % 2 === 1 });
+  });
+  for (const a of [-0.46, 0, 0.46]) {
+    const sa = Math.sin(a), ca = Math.cos(a);
+    push(`bku_${a}`, [
+      [sa * 0.064, 0.128, -ca * 0.074],
+      [sa * 0.110, 0.088, -ca * 0.130],
+      [sa * 0.140, 0.020, -ca * 0.160],
+      [sa * 0.148, -0.044, -ca * 0.168],
+    ], 0.068, 0.076, 0.022);
+  }
+
+  return { cap, locks };
 }
 
 export class CharacterRig {
@@ -22,9 +130,14 @@ export class CharacterRig {
     this.scale = opts.scale || 1;
     this.archetype = opts.archetype || 'normal';
     this.oneEyed = opts.oneEyed !== undefined ? opts.oneEyed : true;
-    this.outfitId = opts.outfitId || (this.faction === 'ghoul' ? 'night_suit' : 'std_trench');
+    this.outfitId = opts.outfitId || (this.faction === 'ghoul' ? 'ward_drifter' : 'std_trench');
     this.hairStyle = opts.hairStyle || (this.faction === 'ghoul' ? 'spiky' : 'swept');
-    this.hairColor = opts.hairColor ?? (this.faction === 'ghoul' ? 0xeef3fa : 0x191d28);
+    this.hairColor = opts.hairColor ?? (this.faction === 'ghoul' ? 0xeef3fa : 0xeef3fa);
+    this.armorPrimary = opts.armorPrimary ?? null;
+    this.armorEnergy = opts.armorEnergy ?? null;
+    this._customCoat = opts.coatColor ?? null;
+    this._customPants = opts.pantsColor ?? null;
+    this._customAccent = opts.accentColor ?? null;
 
     this.root = new THREE.Group();
     this.body = new THREE.Group();
@@ -33,201 +146,206 @@ export class CharacterRig {
 
     this.materials = [];
     this.outlines = [];
+    this.armorOutlines = [];
+    this.armorParts = [];
     this.outlinesVisible = true;
+    this.armorActive = false;
+    this.armorTier = 1;
+    this.weaponDeployed = false;
+    this.scannerHighlight = false;
+    this.hitFlashTimer = 0;
+    this.walkCycle = 0;
 
-    const oDef = this._resolveOutfit(this.outfitId);
-    const coatHex = opts.coatColor ?? oDef.coat;
-    const pantsHex = opts.pantsColor ?? oDef.pants;
-    const accentHex = opts.accentColor ?? oDef.accent;
-    const trimHex = oDef.trim;
-
-    const outfitTex = createOutfitTexture(this.faction, this.outfitId, coatHex, accentHex, trimHex);
-    this.coatMat = this._mat(createToonMaterial({
-      color: 0xffffff,
-      map: outfitTex,
-      rimColor: this.faction === 'ghoul' ? 0xff2549 : 0x2fd6ff,
-      rimStrength: 0.22,
-    }));
-    this.coatSolidMat = this._mat(createToonMaterial({ color: coatHex }));
-    this.pantsMat = this._mat(createToonMaterial({ color: pantsHex }));
-    this.bootMat = this._mat(createToonMaterial({ color: 0x0c0e14 }));
-    this.skinMat = this._mat(createToonMaterial({ color: 0xebd0be }));
-    this.hairMat = this._mat(createToonMaterial({ color: this.hairColor }));
-    this.accentMat = this._mat(createToonMaterial({ color: accentHex }));
-    this.trimMat = this._mat(createToonMaterial({ color: trimHex, emissive: trimHex, emissiveIntensity: 0.25 }));
+    this.kaguneMesh = null;
+    this.kaguneParent = this.body;
+    this.maskMesh = null;
+    this.quinqueMesh = null;
+    this.quinqueOffhand = null;
+    this.briefcase = null;
+    this.armorMesh = null;
+    this._lastKagune = null;
+    this._lastQuinque = null;
+    this._lastMaskId = null;
 
     // Zemin gölgesi
     const shadow = new THREE.Mesh(
-      circleGeo(0.56, 16),
-      sharedMat('char_shadow', () => new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.44, depthWrite: false }))
+      circleGeo(0.46, 16),
+      sharedMat('char_shadow', () => new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false }))
     );
     shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.04;
+    shadow.position.y = 0.03;
     this.root.add(shadow);
 
-    // V-kesimli anime gövde
-    this.torso = new THREE.Mesh(taperBoxGeo(0.58, 0.34, 0.42, 0.26, 0.7), this.coatMat);
-    this.torso.position.y = 1.18;
-    this.torso.castShadow = true;
+    // Ana kemik düğümleri (organic_rig_proto.mjs ~6,8 kafa oranları)
+    this.torso = new THREE.Group();
     this.body.add(this.torso);
-    this._addOutline(this.torso, 1.07);
 
-    // 3 panelli hareketli palto etekleri (arka, sol, sağ)
     this.tailBack = new THREE.Group();
-    this.tailBack.position.set(0, 0.86, -0.13);
-    const tbMesh = new THREE.Mesh(taperBoxGeo(0.46, 0.08, 0.62, 0.06, 0.48), this.coatSolidMat);
-    tbMesh.position.y = -0.24;
-    this.tailBack.add(tbMesh);
-    this._addOutline(tbMesh, 1.07);
+    this.tailBack.position.set(0, 1.06, -0.02);
     this.body.add(this.tailBack);
-
     this.tailLeft = new THREE.Group();
-    this.tailLeft.position.set(0.2, 0.86, 0.02);
-    const tlMesh = new THREE.Mesh(taperBoxGeo(0.18, 0.26, 0.22, 0.32, 0.44), this.coatSolidMat);
-    tlMesh.position.y = -0.22;
-    this.tailLeft.add(tlMesh);
-    this._addOutline(tlMesh, 1.07);
+    this.tailLeft.position.set(0.18, 1.02, 0.0);
     this.body.add(this.tailLeft);
-
     this.tailRight = new THREE.Group();
-    this.tailRight.position.set(-0.2, 0.86, 0.02);
-    const trMesh = new THREE.Mesh(taperBoxGeo(0.18, 0.26, 0.22, 0.32, 0.44), this.coatSolidMat);
-    trMesh.position.y = -0.22;
-    this.tailRight.add(trMesh);
-    this._addOutline(trMesh, 1.07);
+    this.tailRight.position.set(-0.18, 1.02, 0.0);
     this.body.add(this.tailRight);
 
-    // Kıyafet özel silüet aksesuarları (yaka, apolet, telsiz, önlük)
-    this.outfitExtras = new THREE.Group();
-    this.body.add(this.outfitExtras);
-    this._buildOutfitExtras();
-
-    // Boyun
-    const neck = new THREE.Mesh(cylGeo(0.085, 0.1, 0.14, 6), this.skinMat);
-    neck.position.y = 1.56;
-    this.body.add(neck);
-
-    // Kafa ve anime yüz dokusu
     this.headGroup = new THREE.Group();
-    this.headGroup.position.set(0, 1.76, 0);
-    const head = new THREE.Mesh(taperBoxGeo(0.38, 0.38, 0.31, 0.34, 0.38), this.skinMat);
-    head.castShadow = true;
-    this.headGroup.add(head);
-    this._addOutline(head, 1.07);
-
-    this.faceMat = new THREE.MeshBasicMaterial({ map: createFaceTexture(this.faction, false, this.oneEyed), transparent: true });
-    const facePlane = new THREE.Mesh(planeGeo(0.32, 0.32), this.faceMat);
-    facePlane.position.set(0, 0, 0.186);
-    this.headGroup.add(facePlane);
-
-    // Katmanlı saç
-    this.hairGroup = new THREE.Group();
-    this.headGroup.add(this.hairGroup);
-    this._buildHair();
-
+    this.headGroup.position.set(0, 1.795, 0.008);
     this.body.add(this.headGroup);
 
-    // 2 segmentli mafsallı kollar (üst kol + ön kol + eldiven)
     this.rightArm = new THREE.Group();
-    this.rightArm.position.set(-0.37, 1.46, 0);
-    const ruMesh = new THREE.Mesh(taperBoxGeo(0.17, 0.18, 0.14, 0.15, 0.32), this.coatSolidMat);
-    ruMesh.position.y = -0.16;
-    ruMesh.castShadow = true;
-    this.rightArm.add(ruMesh);
-    this._addOutline(ruMesh, 1.09);
-
+    this.rightArm.position.set(-0.248, 1.488, 0.002);
     this.rightForearm = new THREE.Group();
-    this.rightForearm.position.set(0, -0.32, 0);
-    const rfMesh = new THREE.Mesh(taperBoxGeo(0.14, 0.15, 0.12, 0.13, 0.28), this.coatSolidMat);
-    rfMesh.position.y = -0.14;
-    const rGlove = new THREE.Mesh(boxGeo(0.13, 0.12, 0.14), this.bootMat);
-    rGlove.position.y = -0.29;
-    this.rightForearm.add(rfMesh, rGlove);
-    this._addOutline(rfMesh, 1.09);
+    this.rightForearm.position.set(0, -0.28, 0);
     this.handSocket = new THREE.Group();
-    this.handSocket.position.set(0, -0.3, 0.08);
+    this.handSocket.position.set(0, -0.32, 0.028);
     this.rightForearm.add(this.handSocket);
     this.rightArm.add(this.rightForearm);
     this.body.add(this.rightArm);
 
     this.leftArm = new THREE.Group();
-    this.leftArm.position.set(0.37, 1.46, 0);
-    const luMesh = new THREE.Mesh(taperBoxGeo(0.17, 0.18, 0.14, 0.15, 0.32), this.coatSolidMat);
-    luMesh.position.y = -0.16;
-    luMesh.castShadow = true;
-    this.leftArm.add(luMesh);
-    this._addOutline(luMesh, 1.09);
-
+    this.leftArm.position.set(0.248, 1.488, 0.002);
     this.leftForearm = new THREE.Group();
-    this.leftForearm.position.set(0, -0.32, 0);
-    const lfMesh = new THREE.Mesh(taperBoxGeo(0.14, 0.15, 0.12, 0.13, 0.28), this.coatSolidMat);
-    lfMesh.position.y = -0.14;
-    const lGlove = new THREE.Mesh(boxGeo(0.13, 0.12, 0.14), this.bootMat);
-    lGlove.position.y = -0.29;
-    this.leftForearm.add(lfMesh, lGlove);
-    this._addOutline(lfMesh, 1.09);
+    this.leftForearm.position.set(0, -0.28, 0);
     this.leftHandSocket = new THREE.Group();
-    this.leftHandSocket.position.set(0, -0.3, 0.08);
+    this.leftHandSocket.position.set(0, -0.32, 0.028);
     this.leftForearm.add(this.leftHandSocket);
     this.leftArm.add(this.leftForearm);
     this.body.add(this.leftArm);
+    this.rightArm.rotation.z = -0.10;
+    this.leftArm.rotation.z = 0.10;
 
-    // 2 segmentli mafsallı bacaklar (uyluk + kaval + bot)
-    const buildLeg = (sx) => {
-      const leg = new THREE.Group();
-      leg.position.set(sx * 0.14, 0.82, 0);
-      const thigh = new THREE.Mesh(taperBoxGeo(0.2, 0.21, 0.16, 0.17, 0.38), this.pantsMat);
-      thigh.position.y = -0.19;
-      thigh.castShadow = true;
-      leg.add(thigh);
-      this._addOutline(thigh, 1.08);
+    this.rightLeg = new THREE.Group();
+    this.rightLeg.position.set(-0.104, 0.96, 0);
+    this.rightShin = new THREE.Group();
+    this.rightShin.position.set(0, -0.45, 0);
+    this.rightLeg.add(this.rightShin);
+    this.body.add(this.rightLeg);
 
-      const shin = new THREE.Group();
-      shin.position.set(0, -0.38, 0);
-      const calf = new THREE.Mesh(taperBoxGeo(0.16, 0.17, 0.14, 0.15, 0.32), this.pantsMat);
-      calf.position.y = -0.16;
-      const boot = new THREE.Mesh(taperBoxGeo(0.16, 0.19, 0.17, 0.24, 0.14), this.bootMat);
-      boot.position.set(0, -0.37, 0.03);
-      shin.add(calf, boot);
-      this._addOutline(calf, 1.08);
-      leg.add(shin);
-      this.body.add(leg);
-      return { leg, shin };
-    };
-    const rl = buildLeg(-1);
-    const ll = buildLeg(1);
-    this.rightLeg = rl.leg;
-    this.rightShin = rl.shin;
-    this.leftLeg = ll.leg;
-    this.leftShin = ll.shin;
+    this.leftLeg = new THREE.Group();
+    this.leftLeg.position.set(0.104, 0.96, 0);
+    this.leftShin = new THREE.Group();
+    this.leftShin.position.set(0, -0.45, 0);
+    this.leftLeg.add(this.leftShin);
+    this.body.add(this.leftLeg);
 
-    // Arketip aksesuarları (kalkanlı CCG vizörü, sıçrayıcı yırtık atkı)
-    if (this.archetype === 'shield') {
-      const visor = new THREE.Mesh(boxGeo(0.38, 0.12, 0.08), this._mat(createToonMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.7 })));
-      visor.position.set(0, 0.04, 0.21);
-      this.headGroup.add(visor);
-    } else if (this.archetype === 'leaper') {
-      const scarf = new THREE.Mesh(boxGeo(0.42, 0.12, 0.36), this.accentMat);
-      scarf.position.set(0, 1.54, 0);
-      const scarfTail = new THREE.Mesh(taperBoxGeo(0.16, 0.06, 0.06, 0.04, 0.56), this.accentMat);
-      scarfTail.position.set(0.12, 1.32, -0.26);
-      scarfTail.rotation.x = 0.45;
-      this.body.add(scarf, scarfTail);
+    this._bodyVisualNodes = [];
+    this.hairGroup = new THREE.Group();
+    this.headGroup.add(this.hairGroup);
+    this.outfitExtras = new THREE.Group();
+    this.torso.add(this.outfitExtras);
+    this.hoodGroup = new THREE.Group();
+    this.headGroup.add(this.hoodGroup);
+
+    // Kafa tabanı ve yüz (sabit organik mesh)
+    const olMats = getOutlineMats();
+    const skinHex = 0xf6dac7;
+    this.skinMat = this._mat(createToonMaterial({
+      color: skinHex,
+      map: getV32Texture('skin_head'),
+      emissive: 0xd48c7a,
+      emissiveIntensity: 0.34,
+      rimColor: 0xffece0,
+      rimStrength: 0.22,
+      rimStepped: true,
+    }));
+    this.hairMat = this._mat(createToonMaterial({
+      color: this.hairColor,
+      map: getV32Texture('hair_strand'),
+      emissive: shadeHex(this.hairColor, 0.14),
+      emissiveIntensity: 0.18,
+      rimColor: 0xffffff,
+      rimStrength: 0.34,
+      rimStepped: true,
+      specStrength: 0.28,
+    }));
+    this.hairDarkMat = this._mat(createToonMaterial({
+      color: shadeHex(this.hairColor, 0.80),
+      map: getV32Texture('hair_strand'),
+      emissive: shadeHex(this.hairColor, 0.08),
+      emissiveIntensity: 0.14,
+      rimColor: 0xdce6ff,
+      rimStrength: 0.18,
+      rimStepped: true,
+    }));
+
+    const neckGeo = cachedGeo('org_neck', () => loftRings([
+      { y: 1.56, z: 0.004, rx: 0.060, rz: 0.060 },
+      { y: 1.63, z: 0.006, rx: 0.052, rz: 0.054 },
+      { y: 1.71, z: 0.008, rx: 0.050, rz: 0.052 },
+    ], 10));
+    this.neckMesh = this._smooth(this.torso, neckGeo, this.skinMat, { outline: 0.0028, outlineMat: olMats.skin });
+
+    const headGeo = cachedGeo('org_head', () => loftRings([
+      { y: -0.142, z: 0.022, rx: 0.016, rzF: 0.020, rzB: 0.015, jaw: 0.50 },
+      { y: -0.120, z: 0.016, rx: 0.045, rzF: 0.050, rzB: 0.036, jaw: 0.42 },
+      { y: -0.088, z: 0.009, rx: 0.076, rzF: 0.082, rzB: 0.062, jaw: 0.25 },
+      { y: -0.054, z: 0.005, rx: 0.095, rzF: 0.098, rzB: 0.086, nose: 0.009 },
+      { y: -0.020, z: 0.002, rx: 0.105, rzF: 0.106, rzB: 0.102, nose: 0.010 },
+      { y: 0.018, z: 0.000, rx: 0.110, rzF: 0.110, rzB: 0.112 },
+      { y: 0.062, z: -0.004, rx: 0.112, rzF: 0.106, rzB: 0.118 },
+      { y: 0.105, z: -0.008, rx: 0.100, rzF: 0.094, rzB: 0.108 },
+      { y: 0.136, z: -0.006, rx: 0.066, rzF: 0.060, rzB: 0.072 },
+      { y: 0.148, z: -0.004, rx: 0.014, rzF: 0.014, rzB: 0.014 },
+    ], 16));
+    this.headMesh = this._smooth(this.headGroup, headGeo, this.skinMat, { outline: 0.0028, outlineMat: olMats.skin });
+    for (const s of [-1, 1]) {
+      this._smooth(this.headGroup, sphereGeo(0.023, 6, 5), this.skinMat, {
+        pos: [s * 0.105, -0.014, -0.012],
+        rot: [0.1, s * 0.25, s * -0.1],
+        scale: [0.50, 1.32, 0.82],
+        outline: 0.002,
+        outlineMat: olMats.skin,
+      });
     }
 
-    this.kaguneMesh = null;
-    this.kaguneParent = this.body;
-    this.quinqueMesh = null;
-    this.quinqueOffhand = null;
-    this.briefcase = this.faction === 'ccg' ? buildBriefcaseMesh(1) : null;
-    if (this.briefcase) this.handSocket.add(this.briefcase);
-    this.maskMesh = null;
-    this.armorMesh = null;
-    this.armorTier = 1;
-    this.weaponDeployed = false;
-    this.hitFlashTimer = 0;
-    this.scannerHighlight = false;
-    this.walkCycle = Math.random() * 6;
+    const faceGeo = cachedGeo('org_face_overlay', () => curvedShellGeo(8, 8, (u, v) => {
+      const ang = (u - 0.5) * 1.54;
+      const y = -0.106 + v * 0.158;
+      const sCurve = Math.sin(Math.min(1, v * 0.88 + 0.12) * Math.PI * 0.62);
+      const rx = 0.066 + 0.045 * sCurve + 0.0045;
+      const rz = 0.070 + 0.041 * sCurve + 0.0045;
+      const zOff = (1 - v) * 0.009;
+      return [Math.sin(ang) * rx, y, zOff + Math.cos(ang) * rz];
+    }, 0, [0, -0.02, 0]));
+    this.faceMat = new THREE.MeshBasicMaterial({
+      map: createAnimeFaceTexture({ faction: this.faction, deployed: false, oneEyed: this.oneEyed, withMouth: true }),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    this.facePlane = new THREE.Mesh(faceGeo, this.faceMat);
+    this.headGroup.add(this.facePlane);
+
+    // Kıyafet & vücut malzemeleri (appearance değişiminde güncellenir)
+    this.coatMat = this._mat(createToonMaterial({ color: 0xf0f3f9, rimStepped: true, rimColor: 0xdce6ff, rimStrength: 0.28 }));
+    this.coatSolidMat = this._mat(createToonMaterial({ color: 0xf0f3f9, rimStepped: true, rimColor: 0xdce6ff, rimStrength: 0.24 }));
+    this.pantsMat = this._mat(createToonMaterial({ color: 0x1c2230, map: getV32Texture('cloth_pants'), rimStepped: true, rimColor: 0x9cb4dc, rimStrength: 0.22 }));
+    this.bootMat = this._mat(createToonMaterial({ color: 0x121620, emissive: 0x090b12, emissiveIntensity: 0.18, rimStepped: true, rimColor: 0xaabce0, rimStrength: 0.20, specStrength: 0.22 }));
+    this.handMat = this._mat(createToonMaterial({ color: 0x151924, rimStepped: true }));
+    this.darkMat = this._mat(createToonMaterial({ color: 0x121620, emissive: 0x06080d, emissiveIntensity: 0.16, rimStepped: true }));
+    this.accentMat = this._mat(createToonMaterial({ color: 0xff2549, rimStepped: true }));
+    this.trimMat = this._mat(createToonMaterial({ color: 0xd4dde8, specStrength: 0.62, rimStepped: true }));
+    this.tailMat = this._mat(createToonMaterial({ color: 0xf0f3f9, map: getV32Texture('coat_tail'), rimStepped: true, rimColor: 0xdce6ff, rimStrength: 0.28 }));
+
+    this.bodyMode = null;
+    this.tbMesh = null;
+    this.tlMesh = null;
+    this.trMesh = null;
+
+    this._applyOutfitAndRebuildBody();
+    this._buildHair();
+  }
+
+  _getColorSpec() {
+    if (this.armorPrimary === null && this.armorEnergy === null) return null;
+    return {
+      primary: this.armorPrimary ?? undefined,
+      energy: this.armorEnergy ?? undefined,
+    };
   }
 
   _resolveOutfit(id) {
@@ -238,163 +356,403 @@ export class CharacterRig {
   _mat(m) {
     m.userData = m.userData || {};
     m.userData.baseEmissive = m.emissive ? m.emissive.clone() : new THREE.Color(0x000000);
-    m.userData.baseEmissiveInt = m.emissiveIntensity ?? 1;
+    m.userData.baseEmissiveInt = m.emissiveIntensity || 0;
     this.materials.push(m);
     return m;
   }
 
-  _addOutline(mesh, scalePad = 1.07) {
-    const om = new THREE.Mesh(mesh.geometry, getOutlineMat());
-    om.scale.setScalar(scalePad);
-    om.visible = this.outlinesVisible;
-    mesh.add(om);
-    this.outlines.push(om);
-    return om;
+  _setBaseEmissive(m, hex, intensity) {
+    if (!m || !m.emissive) return;
+    m.emissive.setHex(hex);
+    m.emissiveIntensity = intensity;
+    m.userData.baseEmissive = m.emissive.clone();
+    m.userData.baseEmissiveInt = intensity;
   }
 
-  _buildOutfitExtras() {
-    while (this.outfitExtras.children.length > 0) {
-      const ch = this.outfitExtras.children.pop();
-      disposeSubtree(ch);
-    }
-    if (this.outfitId === 'aogiri_cloak' || this.outfitId === 'ward_drifter') {
-      const collar = new THREE.Mesh(taperBoxGeo(0.5, 0.42, 0.4, 0.34, 0.22), this.coatSolidMat);
-      collar.position.set(0, 1.58, -0.02);
-      const collarTrim = new THREE.Mesh(boxGeo(0.51, 0.04, 0.43), this.trimMat);
-      collarTrim.position.set(0, 1.68, -0.02);
-      this.outfitExtras.add(collar, collarTrim);
-    } else if (this.outfitId === 'anteiku_waiter') {
-      const apron = new THREE.Mesh(boxGeo(0.46, 0.44, 0.08), createToonMaterial({ color: 0x2a1812 }));
-      apron.position.set(0, 0.68, 0.16);
-      this.outfitExtras.add(apron);
-    } else if (this.outfitId === 'special_coat') {
-      for (const s of [-1, 1]) {
-        const ep = new THREE.Mesh(boxGeo(0.22, 0.06, 0.24), this.trimMat);
-        ep.position.set(s * 0.32, 1.55, 0);
-        this.outfitExtras.add(ep);
+  _smooth(parent, geo, mat, opts = {}) {
+    const m = addSmoothMesh(parent, geo, mat, opts);
+    for (let i = 0; i < m.children.length; i++) {
+      if (m.children[i].userData?.isOutline) {
+        m.children[i].visible = this.outlinesVisible;
+        this.outlines.push(m.children[i]);
       }
-    } else if (this.outfitId === 'tac_vest' || this.outfitId === 'night_ops') {
-      const radio = new THREE.Mesh(boxGeo(0.1, 0.18, 0.08), this.trimMat);
-      radio.position.set(-0.22, 1.48, -0.18);
-      const ant = new THREE.Mesh(cylGeo(0.012, 0.012, 0.28, 4), this.bootMat);
-      ant.position.set(-0.22, 1.7, -0.18);
-      this.outfitExtras.add(radio, ant);
     }
-    // Kemer tokası
-    const belt = new THREE.Mesh(boxGeo(0.47, 0.08, 0.3), this.bootMat);
-    belt.position.set(0, 0.88, 0);
-    const buckle = new THREE.Mesh(boxGeo(0.12, 0.09, 0.32), this.trimMat);
-    buckle.position.set(0, 0.88, 0);
-    this.outfitExtras.add(belt, buckle);
+    return m;
+  }
+
+  _updateFaceTexture() {
+    if (!this.faceMat) return;
+    const hideMouth = this.armorActive;
+    this.faceMat.map = createAnimeFaceTexture({
+      faction: this.faction,
+      deployed: this.weaponDeployed,
+      oneEyed: this.oneEyed,
+      withMouth: !hideMouth,
+    });
+    this.faceMat.needsUpdate = true;
+    const maskFull = !!(this.maskMesh && this.maskMesh.visible && this.maskMesh.userData?.fullFace);
+    this.facePlane.visible = !maskFull;
+  }
+
+  _applyOutfitAndRebuildBody() {
+    const oDef = this._resolveOutfit(this.outfitId);
+    const mode = _resolveBodyMode(this.outfitId, this.faction);
+    const coatHex = this._customCoat ?? oDef.coat;
+    const pantsHex = this._customPants ?? oDef.pants;
+    const accentHex = this._customAccent ?? oDef.accent;
+    this.baseCoatHex = coatHex;
+    this.basePantsHex = pantsHex;
+    this.baseMode = mode;
+
+    if (!this.armorActive) {
+      this.coatMat.color.setHex(coatHex);
+      this.coatMat.map = getV32Texture(mode === 'hoodie' ? 'cloth_hoodie' : mode === 'trench' ? 'cloth_trench_top' : 'undersuit');
+      this.coatMat.needsUpdate = true;
+      this._setBaseEmissive(this.coatMat, shadeHex(coatHex, 0.14), 0.20);
+
+      this.coatSolidMat.color.setHex(coatHex);
+      this.coatSolidMat.map = getV32Texture(mode === 'undersuit' ? 'undersuit' : 'cloth_sleeve');
+      this.coatSolidMat.needsUpdate = true;
+      this._setBaseEmissive(this.coatSolidMat, shadeHex(coatHex, 0.14), 0.20);
+
+      this.pantsMat.color.setHex(pantsHex);
+      this.pantsMat.map = getV32Texture('cloth_pants');
+      this.pantsMat.needsUpdate = true;
+      this._setBaseEmissive(this.pantsMat, shadeHex(pantsHex, 0.14), 0.20);
+
+      this.tailMat.color.setHex(coatHex);
+      this._setBaseEmissive(this.tailMat, shadeHex(coatHex, 0.14), 0.20);
+    }
+
+    const bareHands = mode === 'hoodie' && !this.armorActive;
+    this.handMat.color.setHex(bareHands ? 0xf6dac7 : 0x151924);
+    this.accentMat.color.setHex(accentHex);
+
+    if (this.bodyMode !== mode) {
+      this.bodyMode = mode;
+      this._rebuildBodyGeometry(mode, oDef);
+    }
+    this._syncHeadHairVisibility();
+  }
+
+  _rebuildBodyGeometry(mode, oDef) {
+    // Eski vücut mesh'lerini temizle (silah/zırh soketlerine dokunmadan)
+    for (const { parent, node } of this._bodyVisualNodes) {
+      if (parent && node) parent.remove(node);
+    }
+    this._bodyVisualNodes.length = 0;
+    this.outfitExtras.clear();
+    this.hoodGroup.clear();
+    if (this.tbMesh) {
+      this.tailBack.remove(this.tbMesh);
+      this.tbMesh = null;
+    }
+
+    // Dış hat listesini mevcut sahnede hâlâ bağlı olanlarla yenile
+    const alive = [];
+    for (const ol of this.outlines) {
+      let cur = ol;
+      while (cur.parent) cur = cur.parent;
+      if (cur === this.root) alive.push(ol);
+    }
+    this.outlines = alive;
+
+    const addPart = (parent, geo, mat, opts = {}) => {
+      const m = this._smooth(parent, geo, mat, opts);
+      this._bodyVisualNodes.push({ parent, node: m });
+      return m;
+    };
+
+    const olMats = getOutlineMats();
+    const luma = ((this.baseCoatHex >> 16) & 255) * 0.3 + ((this.baseCoatHex >> 8) & 255) * 0.59 + (this.baseCoatHex & 255) * 0.11;
+    const olBody = luma > 120 ? olMats.armor : olMats.dark;
+    const bulk = mode === 'hoodie' ? 0.024 : mode === 'trench' ? 0.012 : 0.0;
+    const sleeveBulk = mode === 'hoodie' ? 0.016 : mode === 'trench' ? 0.009 : 0.0;
+    const legBulk = mode === 'hoodie' ? 0.012 : 0.004;
+
+    this.rightArm.position.x = -(0.248 + bulk * 0.5);
+    this.leftArm.position.x = 0.248 + bulk * 0.5;
+
+    const torsoGeo = cachedGeo(`org_torso_${mode}`, () => loftRings([
+      { y: 0.90, z: 0.000, rx: 0.074, rzF: 0.066, rzB: 0.072 },
+      { y: 0.96, z: 0.000, rx: 0.166 + bulk * 0.6, rzF: 0.106 + bulk * 0.5, rzB: 0.118 + bulk * 0.5 },
+      { y: 1.05, z: 0.002, rx: 0.162 + bulk * 0.7, rzF: 0.108 + bulk * 0.6, rzB: 0.112 + bulk * 0.6 },
+      { y: 1.16, z: 0.004, rx: 0.140 + bulk * 0.9, rzF: 0.102 + bulk * 0.9, rzB: 0.100 + bulk * 0.8, groove: 0.012 },
+      { y: 1.28, z: 0.002, rx: 0.168 + bulk * 1.0, rzF: 0.116 + bulk * 0.9, rzB: 0.114 + bulk * 0.8, groove: 0.014 },
+      { y: 1.40, z: 0.005, rx: 0.220 + bulk * 0.9, rzF: 0.138 + bulk * 0.9, rzB: 0.130 + bulk * 0.8, pec: mode === 'undersuit' ? 0.018 : 0.010, groove: 0.014 },
+      { y: 1.50, z: 0.002, rx: 0.236 + bulk * 0.7, rzF: 0.130 + bulk * 0.8, rzB: 0.126 + bulk * 0.7, pec: 0.012, sq: 0.22 },
+      { y: 1.56, z: 0.000, rx: 0.184 + bulk * 0.6, rzF: 0.100 + bulk * 0.6, rzB: 0.098 + bulk * 0.6 },
+      { y: 1.60, z: 0.004, rx: 0.078 + bulk * 0.5, rzF: 0.072 + bulk * 0.5, rzB: 0.072 + bulk * 0.5 },
+    ], 14));
+    const tMesh = addPart(this.torso, torsoGeo, this.coatMat, { outline: 0.0052, outlineMat: olBody });
+    tMesh.castShadow = true;
+
+    // Kıyafet detayları
+    if (mode === 'hoodie') {
+      this._smooth(this.outfitExtras, cachedGeo('org_h_hem', () => loftRings([
+        { y: 0.99, rx: 0.170, rzF: 0.120, rzB: 0.122 },
+        { y: 1.05, rx: 0.178, rzF: 0.126, rzB: 0.126 },
+      ], 14)), this.darkMat, { outline: 0.0036 });
+      this._smooth(this.outfitExtras, boxGeo(0.014, 0.52, 0.012), this.trimMat, { pos: [0, 1.30, 0.148], outline: 0 });
+      for (const s of [-1, 1]) {
+        const strGeo = cachedGeo(`org_h_str_${s}`, () => hairStrandGeo([
+          [s * 0.036, 1.56, 0.126], [s * 0.044, 1.48, 0.160], [s * 0.040, 1.40, 0.164], [s * 0.048, 1.34, 0.156],
+        ], 0.010, 0.011, 0.005, 4, [0, 1.45, 0]));
+        this._smooth(this.outfitExtras, strGeo, sharedMat('hood_string', () => createToonMaterial({ color: 0xd0d8e8 })), { outline: 0.0016 });
+      }
+      this._smooth(this.outfitExtras, cachedGeo('org_h_collar', () => loftRings([
+        { y: 1.52, z: -0.008, rx: 0.192, rzF: 0.140, rzB: 0.160 },
+        { y: 1.60, z: -0.008, rx: 0.166, rzF: 0.132, rzB: 0.156 },
+        { y: 1.67, z: -0.006, rx: 0.140, rzF: 0.120, rzB: 0.148 },
+      ], 14)), this.coatSolidMat, { outline: 0.0048 });
+
+      // Kapüşon
+      const hoodGeo = cachedGeo('org_hood', () => curvedShellGeo(12, 8, (u, v) => {
+        const ang = (u - 0.5) * Math.PI * 1.46 + Math.PI;
+        const y = -0.155 + v * 0.382;
+        const arch = Math.sin(Math.min(1, v * 0.90 + 0.10) * Math.PI);
+        const rx = 0.036 + arch * 0.154 + (1 - v) * 0.030;
+        const rzF = 0.028 + arch * 0.128 + (1 - v) * 0.022;
+        const rzB = 0.044 + arch * 0.174 + (1 - v) * 0.038;
+        const sa = Math.sin(ang), ca = Math.cos(ang);
+        return [sa * rx, y, ca * (ca > 0 ? rzF : rzB) - 0.012];
+      }, 0.018, [0, 0.02, -0.01]));
+      this._smooth(this.hoodGroup, hoodGeo, this.coatSolidMat, { outline: 0.005 });
+      this._smooth(this.hoodGroup, sphereGeo(0.150, 10, 8), this.coatSolidMat, { pos: [0, 0.048, -0.058], scale: [1.06, 1.12, 1.14], outline: 0.0046 });
+      const innerHood = new THREE.Mesh(sphereGeo(0.118, 8, 6), this.darkMat);
+      innerHood.position.set(0, 0.0, 0.002);
+      this.hoodGroup.add(innerHood);
+    } else if (mode === 'trench') {
+      const shirtMat = sharedMat('tr_shirt', () => createToonMaterial({ color: 0xf8faff, emissive: 0x1a1e28, emissiveIntensity: 0.18 }));
+      const shirtGeo = cachedGeo('org_tr_shirt', () => curvedShellGeo(4, 5, (u, v) => {
+        const w = 0.008 + v * 0.068;
+        return [(u - 0.5) * 2 * w, 1.26 + v * 0.30, 0.148 + (1 - Math.abs(u - 0.5) * 2) * 0.014 - v * 0.024];
+      }, 0, [0, 1.40, 0]));
+      this.outfitExtras.add(new THREE.Mesh(shirtGeo, shirtMat));
+      this._smooth(this.outfitExtras, boxGeo(0.024, 0.25, 0.012), this.accentMat, { pos: [0, 1.41, 0.154], rot: [0.06, 0, 0], outline: 0 });
+      this._smooth(this.outfitExtras, boxGeo(0.028, 0.008, 0.015), this.trimMat, { pos: [0, 1.44, 0.156], outline: 0 });
+      for (const s of [-1, 1]) {
+        const lapGeo = cachedGeo(`org_tr_lap_${s}`, () => curvedShellGeo(3, 5, (u, v) => [
+          s * (0.020 + v * 0.052 + u * 0.050), 1.26 + v * 0.29, 0.150 - u * 0.018 + (1 - v) * 0.006,
+        ], 0.008, [0, 1.40, 0]));
+        this._smooth(this.outfitExtras, lapGeo, this.coatSolidMat, { outline: 0.0026, outlineMat: olBody });
+      }
+      if (this.faction === 'ccg') {
+        this._smooth(this.outfitExtras, boxGeo(0.024, 0.030, 0.010), this.trimMat, { pos: [0.108, 1.42, 0.144], rot: [0, 0.28, 0], outline: 0.0014 });
+      }
+      this._smooth(this.outfitExtras, cachedGeo('org_tr_col', () => loftRings([
+        { y: 1.56, z: 0.002, rx: 0.094, rzF: 0.090, rzB: 0.094 },
+        { y: 1.645, z: 0.002, rx: 0.086, rzF: 0.082, rzB: 0.090 },
+      ], 14, { capTop: false })), this.coatSolidMat, { outline: 0.0034, outlineMat: olBody });
+      this._smooth(this.outfitExtras, cachedGeo('org_tr_belt', () => loftRings([
+        { y: 1.07, z: 0.003, rx: 0.174, rzF: 0.128, rzB: 0.124 },
+        { y: 1.118, z: 0.003, rx: 0.172, rzF: 0.126, rzB: 0.122 },
+      ], 14)), this.darkMat, { outline: 0.003 });
+      this._smooth(this.outfitExtras, boxGeo(0.058, 0.052, 0.016), this.trimMat, { pos: [0, 1.094, 0.132], outline: 0.0016 });
+
+      const coatTailGeo = cachedGeo('org_tr_tail_pivot', () => curvedShellGeo(14, 7, (u, v) => {
+        const gap = 0.56 + (1 - v) * 0.36;
+        const ang = gap + u * (Math.PI * 2 - gap * 2);
+        const y = (0.34 + v * 0.75) - 1.06;
+        const flare = 1 + Math.pow(1 - v, 1.25) * 0.68;
+        const pleat = Math.sin(u * Math.PI * 5) * 0.011 * (1 - v);
+        return [Math.sin(ang) * (0.170 * flare + pleat), y, Math.cos(ang) * (0.128 * flare + pleat)];
+      }, 0.012, [0, -0.34, 0]));
+      this.tbMesh = this._smooth(this.tailBack, coatTailGeo, this.tailMat, { outline: 0.0044, outlineMat: olBody });
+      this.tbMesh.visible = !this.armorActive;
+    } else if (oDef && oDef.id === 'anteiku_waiter') {
+      const shirtMat = sharedMat('tr_shirt', () => createToonMaterial({ color: 0xf8faff, emissive: 0x1a1e28, emissiveIntensity: 0.18 }));
+      this._smooth(this.outfitExtras, boxGeo(0.18, 0.36, 0.02), shirtMat, { pos: [0, 0.90, 0.122], outline: 0.002 });
+      this._smooth(this.outfitExtras, boxGeo(0.055, 0.026, 0.016), this.accentMat, { pos: [0, 1.54, 0.095], outline: 0 });
+    } else if (oDef && oDef.id === 'tac_vest') {
+      this._smooth(this.outfitExtras, boxGeo(0.28, 0.22, 0.03), this.accentMat, { pos: [0, 1.36, 0.145], outline: 0.0024 });
+      this._smooth(this.outfitExtras, boxGeo(0.08, 0.04, 0.036), this.trimMat, { pos: [0, 1.42, 0.148], outline: 0 });
+    }
+
+    // Kollar
+    const upArmGeo = cachedGeo(`org_ua_${mode}`, () => loftRings([
+      { y: -0.28, rx: 0.049 + sleeveBulk * 0.8, rz: 0.050 + sleeveBulk * 0.8 },
+      { y: -0.18, rx: 0.057 + sleeveBulk * 0.9, rz: 0.059 + sleeveBulk * 0.9 },
+      { y: -0.08, rx: 0.063 + sleeveBulk * 0.9, rz: 0.065 + sleeveBulk * 0.9 },
+      { y: -0.01, rx: 0.067 + sleeveBulk * 0.8, rz: 0.067 + sleeveBulk * 0.8 },
+    ], 10));
+    const faGeo = cachedGeo(`org_fa_${mode}`, () => loftRings([
+      { y: -0.26, rx: 0.036 + sleeveBulk * 0.5, rz: 0.034 + sleeveBulk * 0.5 },
+      { y: -0.16, rx: 0.047 + sleeveBulk * 0.8, rz: 0.047 + sleeveBulk * 0.8 },
+      { y: -0.06, rx: 0.054 + sleeveBulk * 0.8, rz: 0.054 + sleeveBulk * 0.8 },
+      { y: 0.00, rx: 0.047 + sleeveBulk * 0.7, rz: 0.047 + sleeveBulk * 0.7 },
+    ], 10));
+    const handGeo = cachedGeo('org_hand', () => loftRings([
+      { y: -0.375, z: 0.010, rx: 0.024, rz: 0.015 },
+      { y: -0.332, z: 0.006, rx: 0.036, rz: 0.022 },
+      { y: -0.288, z: 0.002, rx: 0.039, rz: 0.025 },
+      { y: -0.258, z: 0.000, rx: 0.032, rz: 0.026 },
+    ], 8));
+
+    for (const s of [-1, 1]) {
+      const arm = s < 0 ? this.rightArm : this.leftArm;
+      const fa = s < 0 ? this.rightForearm : this.leftForearm;
+      addPart(arm, sphereGeo(0.070 + sleeveBulk * 0.8, 9, 7), this.coatSolidMat, { pos: [s * 0.004, -0.008, 0], scale: [0.96, 1.04, 0.96], outline: 0.0044, outlineMat: olBody });
+      addPart(arm, upArmGeo, this.coatSolidMat, { outline: 0.0044, outlineMat: olBody });
+      addPart(arm, sphereGeo(0.047 + sleeveBulk * 0.7, 7, 5), this.coatSolidMat, { pos: [0, -0.28, 0], outline: 0 });
+      addPart(fa, faGeo, this.coatSolidMat, { outline: 0.0042, outlineMat: olBody });
+      if (mode === 'hoodie') {
+        addPart(fa, cachedGeo('org_h_cuff', () => loftRings([
+          { y: -0.265, rx: 0.040, rz: 0.038 }, { y: -0.225, rx: 0.044, rz: 0.042 },
+        ], 10)), this.darkMat, { outline: 0.0028 });
+      }
+      addPart(fa, handGeo, this.handMat, { outline: 0.0030, outlineMat: mode === 'hoodie' ? olMats.skin : olMats.dark });
+    }
+
+    // Bacaklar & botlar
+    const thighGeo = cachedGeo(`org_th_${mode}`, () => loftRings([
+      { y: -0.45, rx: 0.063 + legBulk * 0.8, rzF: 0.065 + legBulk * 0.8, rzB: 0.063 + legBulk * 0.8 },
+      { y: -0.28, rx: 0.079 + legBulk * 0.9, rzF: 0.083 + legBulk * 0.9, rzB: 0.079 + legBulk * 0.9 },
+      { y: -0.10, rx: 0.090 + legBulk * 0.9, rzF: 0.094 + legBulk * 0.9, rzB: 0.092 + legBulk * 0.9 },
+      { y: -0.01, rx: 0.090 + legBulk * 0.7, rzF: 0.090 + legBulk * 0.7, rzB: 0.094 + legBulk * 0.7 },
+    ], 10));
+    const shinGeo = cachedGeo(`org_sh_${mode}`, () => loftRings([
+      { y: -0.42, rx: 0.049 + legBulk * 0.4, rzF: 0.051 + legBulk * 0.4, rzB: 0.049 + legBulk * 0.4 },
+      { y: -0.28, rx: 0.057 + legBulk * 0.7, rzF: 0.055 + legBulk * 0.7, rzB: 0.065 + legBulk * 0.7 },
+      { y: -0.13, rx: 0.065 + legBulk * 0.8, rzF: 0.061 + legBulk * 0.8, rzB: 0.077 + legBulk * 0.8 },
+      { y: 0.00, rx: 0.059 + legBulk * 0.6, rzF: 0.061 + legBulk * 0.6, rzB: 0.059 + legBulk * 0.6 },
+    ], 10));
+    const bootGeo = cachedGeo('org_boot', () => loftRings([
+      { y: -0.492, z: 0.044, rx: 0.057, rzF: 0.134, rzB: 0.074, sq: 0.35 },
+      { y: -0.470, z: 0.036, rx: 0.058, rzF: 0.122, rzB: 0.072, sq: 0.30 },
+      { y: -0.440, z: 0.016, rx: 0.054, rzF: 0.080, rzB: 0.060 },
+      { y: -0.375, z: 0.004, rx: 0.054, rzF: 0.058, rzB: 0.056 },
+    ], 10));
+    const soleGeo = cachedGeo('org_sole', () => loftRings([
+      { y: -0.512, z: 0.046, rx: 0.060, rzF: 0.140, rzB: 0.078, sq: 0.38 },
+      { y: -0.490, z: 0.045, rx: 0.059, rzF: 0.137, rzB: 0.076, sq: 0.38 },
+    ], 10));
+    const soleMat = mode === 'hoodie' ? sharedMat('sneaker_sole', () => createToonMaterial({ color: 0xc8d2e2, specStrength: 0.15 })) : this.darkMat;
+
+    for (const s of [-1, 1]) {
+      const leg = s < 0 ? this.rightLeg : this.leftLeg;
+      const shin = s < 0 ? this.rightShin : this.leftShin;
+      addPart(leg, sphereGeo(0.082 + legBulk * 0.6, 8, 6), this.pantsMat, { pos: [0, -0.01, 0], outline: 0 });
+      addPart(leg, thighGeo, this.pantsMat, { outline: 0.0046 });
+      if (mode === 'hoodie') {
+        addPart(leg, boxGeo(0.024, 0.14, 0.11), this.darkMat, { pos: [s * 0.092, -0.24, 0.0], outline: 0.0024 });
+      }
+      addPart(leg, sphereGeo(0.061 + legBulk * 0.6, 7, 5), this.pantsMat, { pos: [0, -0.45, 0.002], outline: 0 });
+      addPart(shin, shinGeo, this.pantsMat, { outline: 0.0044 });
+      addPart(shin, bootGeo, this.bootMat, { outline: 0.0042 });
+      addPart(shin, soleGeo, soleMat, { outline: 0.0026 });
+    }
+
+    this.outfitExtras.visible = !this.armorActive;
   }
 
   _buildHair() {
-    while (this.hairGroup.children.length > 0) {
-      const ch = this.hairGroup.children.pop();
-      disposeSubtree(ch);
-    }
-    // Üst kapak
-    const cap = new THREE.Mesh(taperBoxGeo(0.43, 0.43, 0.41, 0.41, 0.16), this.hairMat);
-    cap.position.set(0, 0.16, -0.02);
-    this.hairGroup.add(cap);
-    const back = new THREE.Mesh(taperBoxGeo(0.42, 0.14, 0.36, 0.16, 0.32), this.hairMat);
-    back.position.set(0, 0.0, -0.17);
-    this.hairGroup.add(back);
+    this.hairGroup.clear();
+    const olMats = getOutlineMats();
+    const { cap, locks } = _buildHairStyleGeos(this.hairStyle);
+    const luma = ((this.hairColor >> 16) & 255) * 0.3 + ((this.hairColor >> 8) & 255) * 0.59 + (this.hairColor & 255) * 0.11;
+    const olOut = luma > 100 ? olMats.hairOut : olMats.dark;
+    const olIn = luma > 100 ? olMats.hairIn : olMats.hairOut;
 
-    if (this.hairStyle === 'spiky') {
-      for (let i = -2; i <= 2; i++) {
-        const spike = new THREE.Mesh(coneGeo(0.065, 0.22, 4), this.hairMat);
-        spike.position.set(i * 0.08, 0.28, -0.02 + (i % 2) * 0.06);
-        spike.rotation.z = i * -0.28;
-        spike.rotation.x = -0.25;
-        this.hairGroup.add(spike);
-      }
-      for (let i = -1; i <= 1; i++) {
-        const bang = new THREE.Mesh(coneGeo(0.055, 0.18, 4), this.hairMat);
-        bang.position.set(i * 0.09, 0.09, 0.19);
-        bang.rotation.x = Math.PI - 0.18;
-        bang.rotation.z = i * 0.15;
-        this.hairGroup.add(bang);
-      }
-    } else if (this.hairStyle === 'swept') {
-      const swoop = new THREE.Mesh(taperBoxGeo(0.38, 0.14, 0.24, 0.1, 0.2), this.hairMat);
-      swoop.position.set(0.06, 0.1, 0.17);
-      swoop.rotation.z = -0.35;
-      this.hairGroup.add(swoop);
-    } else if (this.hairStyle === 'bob') {
-      for (const s of [-1, 1]) {
-        const side = new THREE.Mesh(boxGeo(0.09, 0.34, 0.26), this.hairMat);
-        side.position.set(s * 0.2, -0.01, 0.02);
-        this.hairGroup.add(side);
-      }
-      const fringe = new THREE.Mesh(boxGeo(0.36, 0.1, 0.08), this.hairMat);
-      fringe.position.set(0, 0.12, 0.18);
-      this.hairGroup.add(fringe);
-    } else {
-      // slick
-      const top = new THREE.Mesh(taperBoxGeo(0.36, 0.46, 0.42, 0.44, 0.12), this.hairMat);
-      top.position.set(0, 0.24, -0.05);
-      this.hairGroup.add(top);
+    this._smooth(this.hairGroup, cap, this.hairDarkMat, { outline: 0.0034, outlineMat: olOut });
+    for (const lk of locks) {
+      this._smooth(this.hairGroup, lk.geo, lk.dark ? this.hairDarkMat : this.hairMat, {
+        outline: lk.inner ? 0.0014 : 0.0028,
+        outlineMat: lk.inner ? olIn : olOut,
+      });
     }
+    this._syncHeadHairVisibility();
   }
 
-  setAppearance({ outfitId, hairStyle, hairColor } = {}) {
-    if (outfitId) {
+  _syncHeadHairVisibility() {
+    const showHood = this.baseMode === 'hoodie' && !this.armorActive;
+    if (this.hoodGroup) this.hoodGroup.visible = showHood;
+    if (this.hairGroup) this.hairGroup.visible = !showHood;
+    if (this.headMesh) this.headMesh.visible = true;
+    this._updateFaceTexture();
+  }
+
+  setAppearance({ outfitId, hairStyle, hairColor, armorPrimary, armorEnergy } = {}) {
+    let outfitChanged = false;
+    let hairChanged = false;
+    let colorChanged = false;
+
+    if (outfitId && outfitId !== this.outfitId) {
       this.outfitId = outfitId;
-      const o = this._resolveOutfit(outfitId);
-      this.coatMat.map = createOutfitTexture(this.faction, o.id, o.coat, o.accent, o.trim);
-      this.coatMat.needsUpdate = true;
-      this.coatSolidMat.color.setHex(o.coat);
-      this.pantsMat.color.setHex(o.pants);
-      this.accentMat.color.setHex(o.accent);
-      this.trimMat.color.setHex(o.trim);
-      this.trimMat.emissive.setHex(o.trim);
-      this.trimMat.userData.baseEmissive.setHex(o.trim);
-      this._buildOutfitExtras();
+      outfitChanged = true;
     }
-    if (hairColor !== undefined) {
+    if (hairStyle && hairStyle !== this.hairStyle) {
+      this.hairStyle = hairStyle;
+      hairChanged = true;
+    }
+    if (hairColor !== undefined && hairColor !== this.hairColor) {
       this.hairColor = hairColor;
       this.hairMat.color.setHex(hairColor);
+      this._setBaseEmissive(this.hairMat, shadeHex(hairColor, 0.14), 0.18);
+      this.hairDarkMat.color.setHex(shadeHex(hairColor, 0.80));
+      this._setBaseEmissive(this.hairDarkMat, shadeHex(hairColor, 0.08), 0.14);
+      hairChanged = true;
     }
-    if (hairStyle) {
-      this.hairStyle = hairStyle;
-      this._buildHair();
+    if (armorPrimary !== undefined && armorPrimary !== this.armorPrimary) {
+      this.armorPrimary = armorPrimary;
+      colorChanged = true;
+    }
+    if (armorEnergy !== undefined && armorEnergy !== this.armorEnergy) {
+      this.armorEnergy = armorEnergy;
+      colorChanged = true;
+    }
+
+    if (outfitChanged) this._applyOutfitAndRebuildBody();
+    if (hairChanged) this._buildHair();
+    if (colorChanged) {
+      if (this.armorActive) {
+        this._clearArmor();
+        this.setArmorActive(true, this.armorTier);
+      }
+      if (this._lastQuinque) this.setQuinque(...this._lastQuinque);
+      if (this._lastKagune) this.setKagune(...this._lastKagune);
+      if (this._lastMaskId) this.setMask(this._lastMaskId);
     }
   }
 
   setOutlineVisible(v) {
     this.outlinesVisible = !!v;
-    for (let i = 0; i < this.outlines.length; i++) {
-      this.outlines[i].visible = this.outlinesVisible;
-    }
+    for (let i = 0; i < this.outlines.length; i++) this.outlines[i].visible = this.outlinesVisible;
+    for (let i = 0; i < this.armorOutlines.length; i++) this.armorOutlines[i].visible = this.outlinesVisible;
   }
 
   setKagune(rcType, tier = 1, deployed = false, chimeraRc = null) {
+    this._lastKagune = [rcType, tier, deployed, chimeraRc];
     if (this.kaguneMesh) {
       this.kaguneParent.remove(this.kaguneMesh);
       disposeSubtree(this.kaguneMesh);
       this.kaguneMesh = null;
     }
     if (this.faction !== 'ghoul') return;
-    this.kaguneMesh = buildKaguneMesh(rcType, tier, chimeraRc);
+    this.kaguneMesh = buildKaguneMesh(rcType, tier, chimeraRc, this._getColorSpec());
     this.kaguneMesh.visible = deployed;
     this.kaguneParent = this.kaguneMesh.userData.attachToRightArm ? this.rightForearm : this.body;
     this.kaguneParent.add(this.kaguneMesh);
     this.weaponDeployed = deployed;
+    this._updateFaceTexture();
   }
 
   setMask(maskId) {
+    this._lastMaskId = maskId;
     if (this.maskMesh) {
       this.headGroup.remove(this.maskMesh);
       disposeSubtree(this.maskMesh);
       this.maskMesh = null;
     }
     if (this.faction !== 'ghoul') return;
-    this.maskMesh = buildMaskMesh(maskId);
+    this.maskMesh = buildMaskMesh(maskId, this._getColorSpec());
+    this.maskMesh.visible = !this.armorActive;
     this.headGroup.add(this.maskMesh);
+    this._updateFaceTexture();
   }
 
   setQuinque(quinqueId, modeIdx = 0, level = 1, deployed = false, modId = 'none') {
+    this._lastQuinque = [quinqueId, modeIdx, level, deployed, modId];
     if (this.quinqueMesh) {
       this.handSocket.remove(this.quinqueMesh);
       disposeSubtree(this.quinqueMesh);
@@ -406,12 +764,13 @@ export class CharacterRig {
       this.quinqueOffhand = null;
     }
     if (this.faction !== 'ccg') return;
-    this.quinqueMesh = buildQuinqueMesh(quinqueId, modeIdx, level, modId, false);
+    const colors = this._getColorSpec();
+    this.quinqueMesh = buildQuinqueMesh(quinqueId, modeIdx, level, modId, false, colors);
     this.quinqueMesh.visible = deployed;
     this.handSocket.add(this.quinqueMesh);
 
     if (quinqueId === 'firtina_yarigi') {
-      this.quinqueOffhand = buildQuinqueMesh(quinqueId, 0, level, modId, true);
+      this.quinqueOffhand = buildQuinqueMesh(quinqueId, 0, level, modId, true, colors);
       this.quinqueOffhand.visible = deployed;
       this.leftHandSocket.add(this.quinqueOffhand);
     }
@@ -434,28 +793,118 @@ export class CharacterRig {
     if (this.quinqueMesh) this.quinqueMesh.visible = deployed;
     if (this.quinqueOffhand) this.quinqueOffhand.visible = deployed;
     if (this.briefcase) this.briefcase.visible = !deployed;
-    if (this.faction === 'ghoul' && this.faceMat) {
-      this.faceMat.map = createFaceTexture('ghoul', deployed, this.oneEyed);
-      this.faceMat.needsUpdate = true;
+    if (this.faction === 'ghoul') this._updateFaceTexture();
+  }
+
+  _applyArmorUndersuit(active) {
+    if (!active) {
+      this.coatMat.color.setHex(this.baseCoatHex);
+      this.coatMat.map = getV32Texture(this.baseMode === 'hoodie' ? 'cloth_hoodie' : this.baseMode === 'trench' ? 'cloth_trench_top' : 'undersuit');
+      this.coatMat.needsUpdate = true;
+      this._setBaseEmissive(this.coatMat, shadeHex(this.baseCoatHex, 0.14), 0.20);
+
+      this.coatSolidMat.color.setHex(this.baseCoatHex);
+      this.coatSolidMat.map = getV32Texture(this.baseMode === 'undersuit' ? 'undersuit' : 'cloth_sleeve');
+      this.coatSolidMat.needsUpdate = true;
+      this._setBaseEmissive(this.coatSolidMat, shadeHex(this.baseCoatHex, 0.14), 0.20);
+
+      this.pantsMat.color.setHex(this.basePantsHex);
+      this.pantsMat.map = getV32Texture('cloth_pants');
+      this.pantsMat.needsUpdate = true;
+      this.handMat.color.setHex(this.baseMode === 'hoodie' ? 0xf6dac7 : 0x151924);
+      return;
+    }
+    const suitHex = this.faction === 'ccg' ? 0x1d2332 : 0x1a1018;
+    const legHex = this.faction === 'ccg' ? 0x161b28 : 0x140b12;
+    this.coatMat.color.setHex(suitHex);
+    this.coatMat.map = getV32Texture('undersuit');
+    this.coatMat.needsUpdate = true;
+    this._setBaseEmissive(this.coatMat, shadeHex(suitHex, 0.12), 0.18);
+
+    this.coatSolidMat.color.setHex(suitHex);
+    this.coatSolidMat.map = getV32Texture('undersuit');
+    this.coatSolidMat.needsUpdate = true;
+    this._setBaseEmissive(this.coatSolidMat, shadeHex(suitHex, 0.12), 0.18);
+
+    this.pantsMat.color.setHex(legHex);
+    this.pantsMat.map = getV32Texture('undersuit');
+    this.pantsMat.needsUpdate = true;
+    this.handMat.color.setHex(0x151924);
+  }
+
+  _clearArmor() {
+    for (let i = 0; i < this.armorParts.length; i++) {
+      const { parent, node } = this.armorParts[i];
+      if (parent && node) parent.remove(node);
+    }
+    this.armorParts.length = 0;
+    this.armorOutlines.length = 0;
+    if (this.armorMesh) {
+      this.body.remove(this.armorMesh);
+      disposeSubtree(this.armorMesh);
+      this.armorMesh = null;
     }
   }
 
   setArmorActive(active, tier = 1) {
-    if (active && (!this.armorMesh || this.armorTier !== tier)) {
-      if (this.armorMesh) {
-        this.body.remove(this.armorMesh);
-        disposeSubtree(this.armorMesh);
-        this.armorMesh = null;
-      }
-      this.armorTier = tier;
-      this.armorMesh = buildArmorMesh(this.faction === 'ghoul' ? 'kakuja' : 'arata', tier);
+    const isActive = !!active;
+    this.armorActive = isActive;
+    if (isActive) this.armorTier = tier;
+    const type = this.faction === 'ghoul' ? 'kakuja' : 'arata';
+    const colors = this._getColorSpec();
+    const pHex = colors?.primary ?? (type === 'kakuja' ? 0x2a1420 : 0xf2f5fa);
+    const eHex = colors?.energy ?? 0xff1e42;
+    const wantKey = `${type}_${tier}_${pHex.toString(16)}_${eHex.toString(16)}`;
+
+    if (isActive && (!this.armorMesh || this.armorMesh.userData?.colorKey !== wantKey)) {
+      this._clearArmor();
+      this.armorMesh = buildArmorMesh(type, tier, colors);
       this.body.add(this.armorMesh);
+      const boneMap = {
+        head: this.headGroup,
+        rightArm: this.rightArm,
+        rightForearm: this.rightForearm,
+        leftArm: this.leftArm,
+        leftForearm: this.leftForearm,
+        rightLeg: this.rightLeg,
+        rightShin: this.rightShin,
+        leftLeg: this.leftLeg,
+        leftShin: this.leftShin,
+        tailBack: this.tailBack,
+        tailLeft: this.tailLeft,
+        tailRight: this.tailRight,
+      };
+      const sockets = this.armorMesh.userData?.sockets;
+      if (sockets) {
+        for (const [key, node] of Object.entries(sockets)) {
+          const parent = boneMap[key];
+          if (parent && node) {
+            parent.add(node);
+            this.armorParts.push({ parent, node });
+          }
+        }
+      }
+      const collectOutlines = (obj) => {
+        if (!obj) return;
+        if (obj.userData?.isOutline) {
+          obj.visible = this.outlinesVisible;
+          this.armorOutlines.push(obj);
+        }
+        if (obj.children) {
+          for (let i = 0; i < obj.children.length; i++) collectOutlines(obj.children[i]);
+        }
+      };
+      collectOutlines(this.armorMesh);
+      for (let i = 0; i < this.armorParts.length; i++) collectOutlines(this.armorParts[i].node);
     }
-    if (this.armorMesh) this.armorMesh.visible = !!active;
-    // Tam miğferli formlarda saç/maske çakışmasını azalt
-    const hideHead = active && (this.faction === 'ccg' || tier >= 2);
-    if (this.hairGroup) this.hairGroup.visible = !hideHead;
-    if (this.maskMesh) this.maskMesh.visible = !active;
+
+    if (this.armorMesh) this.armorMesh.visible = isActive;
+    for (let i = 0; i < this.armorParts.length; i++) this.armorParts[i].node.visible = isActive;
+    if (this.tbMesh) this.tbMesh.visible = !isActive;
+    if (this.outfitExtras) this.outfitExtras.visible = !isActive;
+    if (this.maskMesh) this.maskMesh.visible = !isActive;
+    this._applyArmorUndersuit(isActive);
+    this._syncHeadHairVisibility();
   }
 
   setScannerHighlight(active) {
@@ -465,7 +914,7 @@ export class CharacterRig {
       if (active) {
         m.emissive.setHex(0xff1e42);
         m.emissiveIntensity = 1.4;
-      } else if (this.hitFlashTimer <= 0) {
+      } else if (this.hitFlashTimer <= 0 && m.userData?.baseEmissive) {
         m.emissive.copy(m.userData.baseEmissive);
         m.emissiveIntensity = m.userData.baseEmissiveInt;
       }
@@ -485,9 +934,7 @@ export class CharacterRig {
   update(dt, time, state) {
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer -= dt;
-      if (this.hitFlashTimer <= 0) {
-        this.setScannerHighlight(this.scannerHighlight);
-      }
+      if (this.hitFlashTimer <= 0) this.setScannerHighlight(this.scannerHighlight);
     }
 
     if (state.isDead) {
@@ -504,22 +951,22 @@ export class CharacterRig {
       return;
     }
 
-    const lean = state.isDashing ? 0.4 : this.archetype === 'leaper' ? 0.24 : state.speedRatio * 0.16;
+    const lean = state.isDashing ? 0.36 : this.archetype === 'leaper' ? 0.22 : state.speedRatio * 0.14;
     this.body.rotation.x = lean;
     const isMoving = state.speedRatio > 0.08;
 
     if (isMoving) {
       this.walkCycle += dt * (8.5 + state.speedRatio * 6);
-      const swing = Math.sin(this.walkCycle) * 0.65 * state.speedRatio;
+      const swing = Math.sin(this.walkCycle) * 0.62 * state.speedRatio;
       this.rightLeg.rotation.x = swing;
       this.leftLeg.rotation.x = -swing;
-      this.rightShin.rotation.x = Math.max(0, -Math.cos(this.walkCycle)) * 0.55;
-      this.leftShin.rotation.x = Math.max(0, Math.cos(this.walkCycle)) * 0.55;
-      this.rightArm.rotation.x = -swing * 0.65;
-      this.leftArm.rotation.x = swing * 0.65;
-      this.rightForearm.rotation.x = -0.35;
-      this.leftForearm.rotation.x = -0.35;
-      this.body.position.y = Math.abs(Math.cos(this.walkCycle)) * 0.065;
+      this.rightShin.rotation.x = Math.max(0, -Math.cos(this.walkCycle)) * 0.52;
+      this.leftShin.rotation.x = Math.max(0, Math.cos(this.walkCycle)) * 0.52;
+      this.rightArm.rotation.x = -swing * 0.62;
+      this.leftArm.rotation.x = swing * 0.62;
+      this.rightForearm.rotation.x = -0.32;
+      this.leftForearm.rotation.x = -0.32;
+      this.body.position.y = Math.abs(Math.cos(this.walkCycle)) * 0.055;
     } else {
       this.rightLeg.rotation.x *= 0.8;
       this.leftLeg.rotation.x *= 0.8;
@@ -529,17 +976,14 @@ export class CharacterRig {
       this.leftArm.rotation.x *= 0.8;
       this.rightForearm.rotation.x = -0.18;
       this.leftForearm.rotation.x = -0.18;
-      this.body.position.y = Math.sin(time * 2.8) * 0.022;
+      this.body.position.y = Math.sin(time * 2.8) * 0.020;
     }
 
-    // Dinamik dalgalanan palto etekleri
-    const flare = 0.12 + state.speedRatio * 0.52 + (state.isDashing ? 0.45 : 0) + Math.sin(time * 5.2) * 0.05;
+    // Dinamik dalgalanan organik palto eteği (bel pivotu y=1.06)
+    const flare = 0.05 + state.speedRatio * 0.22 + (state.isDashing ? 0.20 : 0) + Math.sin(time * 4.8) * 0.03;
     this.tailBack.rotation.x = flare;
-    this.tailLeft.rotation.z = flare * 0.52;
-    this.tailRight.rotation.z = -flare * 0.52;
 
     if (state.isParrying) {
-      // Savuşturma (parry) çapraz gard duruşu
       this.rightArm.rotation.x = -1.35;
       this.rightArm.rotation.y = 0.72;
       this.rightForearm.rotation.x = -0.85;
@@ -551,16 +995,15 @@ export class CharacterRig {
       if (state.comboStep === 1) {
         this.rightArm.rotation.x = -1.2 - swing * 0.85;
         this.rightArm.rotation.y = -0.9 + swing * 2.0;
-        this.torso.rotation.y = 0.35 - swing * 0.7;
+        this.torso.rotation.y = 0.32 - swing * 0.64;
       } else if (state.comboStep === 2) {
         this.rightArm.rotation.x = -1.05 - swing * 0.9;
         this.rightArm.rotation.y = 0.9 - swing * 2.0;
-        this.torso.rotation.y = -0.35 + swing * 0.75;
+        this.torso.rotation.y = -0.32 + swing * 0.68;
       } else {
-        // 3. vuruş ağır yukarıdan/döner darbe
         this.rightArm.rotation.x = -2.2 + swing * 1.65;
         this.rightArm.rotation.y = -0.3 + swing * 1.1;
-        this.torso.rotation.y = swing * 0.85;
+        this.torso.rotation.y = swing * 0.78;
       }
       this.leftArm.rotation.x = this.quinqueOffhand ? -1.15 - swing * 0.9 : -0.45;
       this.rightForearm.rotation.x = -0.15;
@@ -569,11 +1012,14 @@ export class CharacterRig {
       this.torso.rotation.y *= 0.8;
     }
 
+    if (this.armorMesh) this.armorMesh.rotation.y = this.torso.rotation.y;
     if (this.kaguneMesh) animateKagune(this.kaguneMesh, time, state.attackTimer, isMoving);
     if (this.quinqueMesh) animateQuinque(this.quinqueMesh, time, state.attackTimer);
   }
 
   dispose() {
+    this._clearArmor();
+    if (this.faceMat) this.faceMat.dispose();
     disposeSubtree(this.root);
     for (let i = 0; i < this.materials.length; i++) {
       const m = this.materials[i];

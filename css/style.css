@@ -64,7 +64,7 @@ html, body {
 }
 
 #fx-vignette {
-  background: radial-gradient(ellipse at center, transparent 58%, rgba(4, 6, 12, 0.72) 100%);
+  background: radial-gradient(ellipse at center, transparent 58%, rgba(4, 6, 12, 0.34) 100%);
 }
 
 #fx-damage {
@@ -1453,4 +1453,177 @@ body.photo-mode #world-overlay { display: none; }
   .preview-pane { width: 158px; }
   #preview-canvas { width: 144px; height: 182px; }
   #fullmap-canvas { width: 196px; height: 196px; }
+}
+
+/* v3.2: Rezonans, Kontrol Bölgeleri, Yetenekler, Diyalog Seçimleri & Renk Özelleştirme */
+.bar-fill.resonance {
+  background: linear-gradient(90deg, #ff7b00, #ffd166);
+  transition: width 0.14s ease-out;
+}
+.bar-fill.resonance.overdrive-ready,
+.bar-fill.resonance.overdrive {
+  background: linear-gradient(90deg, #ff1e42, #ffd166, #38e8ff);
+  box-shadow: 0 0 10px rgba(255, 209, 102, 0.85);
+}
+#row-res-gauge.overdrive-ready .bar-val,
+#row-res-gauge.overdrive .bar-val {
+  color: #ffd166;
+  font-weight: 900;
+}
+
+.sector-banner {
+  margin-top: 4px;
+  padding: 3px 12px;
+  border-radius: 6px;
+  background: rgba(160, 24, 52, 0.9);
+  border: 1px solid #ffd166;
+  color: #fff7db;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 2px #000;
+}
+
+.perks-btn {
+  position: relative;
+}
+.perks-btn.has-points {
+  border-color: #ffd166;
+  color: #ffd166;
+  box-shadow: 0 0 10px rgba(255, 209, 102, 0.55);
+}
+.perks-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 99px;
+  background: #ff2549;
+  color: #fff;
+  font-size: 0.58rem;
+  font-weight: 900;
+  line-height: 15px;
+  text-align: center;
+  border: 1px solid #fff;
+}
+
+.dlg-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.dlg-choice-btn {
+  text-align: left;
+  padding: 7px 10px;
+  font-size: 0.78rem;
+  border-color: rgba(255, 209, 102, 0.45);
+}
+.dlg-choice-btn:hover {
+  border-color: #ffd166;
+  background: rgba(255, 209, 102, 0.14);
+}
+
+.color-custom-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.combo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.combo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.combo-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  display: inline-block;
+}
+.color-pick-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.color-pick-lbl {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+.color-input {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.act-btn.charging {
+  transform: scale(0.92);
+  border-color: #ffd166 !important;
+  box-shadow: 0 0 18px rgba(255, 209, 102, 0.9) !important;
+}
+.act-btn.finisher-ready {
+  background: radial-gradient(circle at 35% 35%, #ff8c00, #a8071a) !important;
+  border-color: #ffd166 !important;
+  box-shadow: 0 0 22px rgba(255, 190, 50, 0.95) !important;
+  animation: v32Pulse 0.48s ease-in-out infinite alternate;
+}
+.act-btn.pulse-parry {
+  border-color: #ffd166 !important;
+  box-shadow: 0 0 18px rgba(255, 209, 102, 0.95) !important;
+  animation: v32Pulse 0.35s ease-in-out infinite alternate;
+}
+.act-btn.pulse-dodge {
+  border-color: #ff1e42 !important;
+  box-shadow: 0 0 18px rgba(255, 30, 66, 0.95) !important;
+  animation: v32Pulse 0.32s ease-in-out infinite alternate;
+}
+.act-btn.overdrive-ready {
+  box-shadow: 0 0 16px rgba(255, 209, 102, 0.85), 0 0 8px rgba(56, 232, 255, 0.65);
+  border-color: #ffd166;
+}
+@keyframes v32Pulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.09); }
+}
+
+.enemy-tag-poise {
+  width: 100%;
+  height: 2.5px;
+  margin-top: 1px;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.enemy-tag-poise-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+}
+.enemy-tag.broken .enemy-tag-lbl {
+  color: #ffd166;
+  text-shadow: 0 0 6px rgba(255, 209, 102, 0.9), 0 1px 2px #000;
+}
+.enemy-tag.tele-parry .enemy-tag-bar {
+  border-color: #ffd166;
+  box-shadow: 0 0 8px #ffd166;
+}
+.enemy-tag.tele-dodge .enemy-tag-bar {
+  border-color: #ff1e42;
+  box-shadow: 0 0 8px #ff1e42;
 }

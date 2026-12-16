@@ -21,6 +21,11 @@ export class InputManager {
     this.onLayoutChange = null;
     this.actionBtns = [];
     this.clusterEl = null;
+    this._attackChargeTimer = null;
+    this._attackChargeFired = false;
+    this._attackBtn = null;
+    this._keyJTimer = null;
+    this._keyJFired = false;
 
     this._bind();
   }
@@ -134,7 +139,9 @@ export class InputManager {
     this.actionBtns = Array.from(document.querySelectorAll('[data-action]'));
     this.actionBtns.forEach((btn) => {
       const action = btn.dataset.action;
+      if (action === 'attack') this._attackBtn = btn;
       let dragId = null;
+      let chargePid = null;
       let startX = 0;
       let startY = 0;
       let origDx = 0;
@@ -156,6 +163,20 @@ export class InputManager {
         }
         if (!this.enabled) return;
         btn.classList.add('pressed');
+        if (action === 'attack') {
+          chargePid = e.pointerId;
+          btn.setPointerCapture?.(e.pointerId);
+          clearTimeout(this._attackChargeTimer);
+          this._attackChargeFired = false;
+          btn.classList.add('charging');
+          this._attackChargeTimer = setTimeout(() => {
+            this._attackChargeTimer = null;
+            this._attackChargeFired = true;
+            btn.classList.remove('charging');
+            if (this.enabled) this.cb.onAction('heavyAttack');
+          }, 320);
+          return;
+        }
         this.cb.onAction(action);
       });
 
@@ -167,16 +188,26 @@ export class InputManager {
         btn.style.transform = `translate(${dx}px, ${dy}px)`;
       });
 
-      const rel = (e) => {
+      const rel = (e, cancelled = false) => {
         if (dragId !== null && e.pointerId === dragId) {
           dragId = null;
           btn.classList.remove('dragging');
           if (this.onLayoutChange) this.onLayoutChange({ ...this.touchLayout });
         }
+        if (action === 'attack' && chargePid !== null && e.pointerId === chargePid) {
+          chargePid = null;
+          clearTimeout(this._attackChargeTimer);
+          this._attackChargeTimer = null;
+          btn.classList.remove('charging');
+          if (!cancelled && !this._attackChargeFired && this.enabled) {
+            this.cb.onAction('attack');
+          }
+          this._attackChargeFired = false;
+        }
         btn.classList.remove('pressed');
       };
-      btn.addEventListener('pointerup', rel);
-      btn.addEventListener('pointercancel', rel);
+      btn.addEventListener('pointerup', (e) => rel(e, false));
+      btn.addEventListener('pointercancel', (e) => rel(e, true));
       btn.addEventListener('pointerleave', () => btn.classList.remove('pressed'));
     });
 
@@ -202,7 +233,17 @@ export class InputManager {
       }
       if (!this.enabled || this.layoutEditMode) return;
       if (code === 'Space' || code === 'ShiftLeft') { e.preventDefault(); this.cb.onAction('dash'); }
-      else if (code === 'KeyJ') this.cb.onAction('attack');
+      else if (code === 'KeyJ') {
+        clearTimeout(this._keyJTimer);
+        this._keyJFired = false;
+        this._attackBtn?.classList.add('charging');
+        this._keyJTimer = setTimeout(() => {
+          this._keyJTimer = null;
+          this._keyJFired = true;
+          this._attackBtn?.classList.remove('charging');
+          if (this.enabled) this.cb.onAction('heavyAttack');
+        }, 320);
+      }
       else if (code === 'KeyK') this.cb.onAction('skill');
       else if (code === 'KeyL' || code === 'KeyV') this.cb.onAction('parry');
       else if (code === 'KeyF') this.cb.onAction('mode');
@@ -218,6 +259,15 @@ export class InputManager {
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      if (e.code === 'KeyJ') {
+        clearTimeout(this._keyJTimer);
+        this._keyJTimer = null;
+        this._attackBtn?.classList.remove('charging');
+        if (!this._keyJFired && this.enabled && !this.layoutEditMode) {
+          this.cb.onAction('attack');
+        }
+        this._keyJFired = false;
+      }
     });
   }
 
@@ -250,6 +300,13 @@ export class InputManager {
     this.joyVec.x = 0;
     this.joyVec.y = 0;
     this.keys.clear();
+    clearTimeout(this._attackChargeTimer);
+    this._attackChargeTimer = null;
+    this._attackChargeFired = false;
+    clearTimeout(this._keyJTimer);
+    this._keyJTimer = null;
+    this._keyJFired = false;
+    this._attackBtn?.classList.remove('charging', 'pressed');
     if (this.joyKnob) this.joyKnob.style.transform = 'translate(0, 0)';
   }
 

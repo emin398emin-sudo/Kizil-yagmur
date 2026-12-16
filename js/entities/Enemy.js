@@ -18,6 +18,7 @@ export class Enemy {
     this.bossId = opts.bossId || null;
     this.isRaid = !!opts.isRaid;
     this.isTower = !!opts.isTower;
+    this.sectorId = opts.sectorId || null;
     this.zone = opts.zone || 'surface';
     this.name = opts.name || (this.faction === 'ghoul' ? 'Sokak Ghoulu' : 'CCG Devriyesi');
     this.rank = opts.rank || 'C';
@@ -32,7 +33,8 @@ export class Enemy {
     this.isRanged = this.rc === 'ukaku' && !this.isBoss && this.archetype === 'normal';
     this.attackRange = (this.isRanged ? 11.5 : this.archetype === 'leaper' ? 7.2 : 3.3) * (this.isBoss ? 1.25 : 1);
 
-    this.maxPoise = opts.poise || 140;
+    this.hasPoise = this.isBoss || this.rank === 'A' || this.rank === 'S' || this.archetype === 'shield';
+    this.maxPoise = opts.poise || (this.isBoss ? 140 : this.archetype === 'shield' ? 75 : this.hasPoise ? 90 : 0);
     this.poise = this.maxPoise;
     this.brokenTimer = 0;
 
@@ -148,8 +150,12 @@ export class Enemy {
     return fwd.dot(toAtk) > 0.35;
   }
 
+  isUnblockableAttack() {
+    return this.pattern === 1 || this.pattern === 2;
+  }
+
   takePoiseDamage(amt) {
-    if (!this.isBoss || this.dead || this.brokenTimer > 0 || amt <= 0) return false;
+    if (!this.hasPoise || this.dead || this.brokenTimer > 0 || amt <= 0) return false;
     this.poise = Math.max(0, this.poise - amt);
     if (this.poise <= 0) {
       this.brokenTimer = 3.2;
@@ -168,7 +174,7 @@ export class Enemy {
     if (fromPlayer) this.hitByPlayer = true;
     this.rig.flashHit(0xffffff);
 
-    if (stagger && !this.isBoss && this.state !== 'recover') {
+    if (stagger && !this.isBoss && this.archetype !== 'shield' && this.state !== 'recover') {
       this.staggerTimer = 0.24;
       this.telegraphRing.visible = false;
       this.chargeLine.visible = false;
@@ -329,7 +335,7 @@ export class Enemy {
       this.rig.root.position.copy(this.position);
       if (!this.chargeHitDone && this.target && !this.target.dead && this.position.distanceTo(this.target.position) <= this.radius + 1.5) {
         this.chargeHitDone = true;
-        combat?.resolveEnemyMelee(this, this.isBoss ? 3.4 : 2.5, Math.round(this.dmg * 1.3), true);
+        combat?.resolveEnemyMelee(this, this.isBoss ? 3.4 : 2.5, Math.round(this.dmg * 1.3), true, true);
       }
       this.rig.update(dt, time, { speedRatio: 1.4, attackTimer: 0.2, comboStep: 1, isDashing: true, isDead: false });
       return;
@@ -396,10 +402,12 @@ export class Enemy {
         }
 
         if (this.pattern === 2) {
+          this.chargeLine.material.color.setHex(0xff3b30);
           this.chargeLine.visible = true;
           this.telegraphRing.visible = false;
         } else {
           this.chargeLine.visible = false;
+          this.telegraphRing.material.color.setHex(this.isUnblockableAttack() ? 0xff1e42 : 0xffd166);
           this.telegraphRing.visible = !this.isRanged;
           this.telegraphRing.scale.setScalar(this.pattern === 1 || this.pattern === 3 ? 2.1 : this.isBoss ? 1.45 : 0.95);
         }
@@ -489,7 +497,7 @@ export class Enemy {
     const hitRadius = isHeavy ? 6.0 : this.attackRange + 0.9;
     const dmg = isHeavy ? Math.round(this.dmg * 1.48) : this.dmg;
     combat.spawnRing(this.position, this.faction === 'ghoul' ? 0xff2549 : 0x2fd6ff, hitRadius * 0.72);
-    combat.resolveEnemyMelee(this, hitRadius, dmg, isHeavy);
+    combat.resolveEnemyMelee(this, hitRadius, dmg, isHeavy, isHeavy);
   }
 
   dispose() {

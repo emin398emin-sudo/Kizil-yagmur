@@ -221,6 +221,7 @@ export class CombatSystem {
       let critChance = 0;
       if (player.faction === 'ccg' && player.getEquippedMod() === 'crit') critChance += 0.18;
       if (player.faction === 'ghoul' && player.getActiveChimeraRc?.() === 'bikaku') critChance += 0.08;
+      if (player.hasPerk?.('avci')) critChance += 0.12;
       if (critChance > 0 && Math.random() < critChance) {
         isCrit = true;
         critMult = 1.55;
@@ -228,7 +229,7 @@ export class CombatSystem {
     }
 
     const blocked = enemy.isBlockingFrom(player.position) && !(isSkill || isCrit || isHeavy || isDashStrike || player.comboStep === 3);
-    const blockMult = blocked ? 0.55 : 1.0;
+    const blockMult = blocked ? 0.25 : 1.0;
 
     const finalDmg = Math.max(3, Math.round(baseDmg * mult * comboMult * critMult * blockMult));
     const stagger = !blocked && (allowStagger || isCrit || isSkill || isDashStrike || player.comboStep === 3);
@@ -241,14 +242,22 @@ export class CombatSystem {
       else if (mod === 'bleed') enemy.applyBleed(Math.round(10 + player.level * 2.2), 3.0);
     }
 
-    // Boss duruş (poise) hasarı
-    if (!blocked && enemy.isBoss && !enemy.dead) {
-      const poiseAmt = isSkill ? 32 : isCrit ? 26 : (isHeavy || player.comboStep === 3) ? 24 : isDashStrike ? 18 : 12;
+    // Rezonans kazanımı
+    if (!blocked) {
+      if (label === 'ÜSTÜN!') player.addResonance?.(8);
+      if (isHeavy) player.addResonance?.(12);
+    }
+
+    // Duruş (poise) hasarı — Boss, kalkanlı ve A/S elitler
+    if ((!blocked || isHeavy) && enemy.hasPoise && !enemy.dead) {
+      const basePoise = opts.poiseBonus ? opts.poiseBonus : (isSkill ? 32 : isCrit ? 26 : (isHeavy || player.comboStep === 3) ? 28 : isDashStrike ? 18 : 12);
+      const poiseAmt = Math.round(basePoise * (player.hasPerk?.('kirici') ? 1.4 : 1.0));
       if (enemy.takePoiseDamage(poiseAmt)) {
+        player.addResonance?.(20);
         this.audio?.playGuardBreak?.();
         this.spawnRing(enemy.position, 0xffd166, 5.5);
         this.spawnFloatingText(enemy.position, 'DURUŞ KIRILDI!', 'crit');
-        this.ui?.toast('Boss duruşu kırıldı! Yaklaş ve BİTİRİCİ vur!');
+        this.ui?.toast(enemy.isBoss ? 'Boss duruşu kırıldı! Yaklaş ve BİTİRİCİ vur!' : `${enemy.name} duruşu kırıldı! BİTİRİCİ vur!`);
         this.hooks.onHaptic?.(45);
       }
     }
@@ -263,7 +272,8 @@ export class CombatSystem {
     }
 
     const sPos = sparkPos || { x: enemy.position.x, y: enemy.position.y + 1.3, z: enemy.position.z };
-    const sCol = blocked ? 0x94d2ff : isCrit ? 0xffe066 : isDashStrike ? 0xffae34 : (sparkColor ?? (player.faction === 'ghoul' ? 0xff2549 : 0x2fd6ff));
+    const customE = player.getCustomEnergyHex?.();
+    const sCol = blocked ? 0x94d2ff : isCrit ? 0xffe066 : isDashStrike ? 0xffae34 : (sparkColor ?? customE ?? (player.faction === 'ghoul' ? 0xff2549 : 0x2fd6ff));
     this.spawnSparks(sPos, sCol, isCrit ? 12 : label === 'ÜSTÜN!' ? 10 : 6);
     if (!blocked) {
       this.spawnDecal(enemy.position, enemy.faction === 'ghoul' ? 0x990f28 : 0x1d4e68, isCrit ? 1.5 : 1.0);
@@ -320,7 +330,7 @@ export class CombatSystem {
   tryFinisher(boss) {
     const player = this.getPlayer();
     if (!player || player.dead || !boss || boss.dead || boss.brokenTimer <= 0) return false;
-    const dmg = Math.max(420, Math.round(boss.maxHp * 0.14));
+    const dmg = boss.isBoss ? Math.max(420, Math.round(boss.maxHp * 0.18)) : Math.max(240, Math.round(boss.maxHp * 0.65));
     player.invulnTimer = 0.9;
     player.finisherTimer = 0.7;
     player.attackCooldown = 0.7;
@@ -328,6 +338,14 @@ export class CombatSystem {
     boss.brokenTimer = 0;
     boss.poise = boss.maxPoise;
     boss.takeDamage(dmg, true, false, this, this.onPhase2);
+
+    const healPct = player.hasPerk?.('sifon') ? 0.28 : 0.18;
+    const healAmt = Math.round(player.maxHp * healPct);
+    player.hp = Math.min(player.maxHp, player.hp + healAmt);
+    if (player.faction === 'ghoul') player.rcCells += 25;
+    else player.stamina = Math.min(player.maxStamina, player.stamina + 25);
+    player.addResonance?.(35);
+    this.spawnFloatingText(player.position, `+${healAmt}`, 'heal');
 
     this.spawnRing(boss.position, 0xffd166, 7.2);
     this.spawnRing(boss.position, 0xff1e42, 5.4);
@@ -410,7 +428,7 @@ export class CombatSystem {
     const enemies = this.getEnemies();
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
-      if (e.isBoss && !e.dead && e.brokenTimer > 0 && e.position.distanceTo(player.position) <= 4.5) {
+      if (!e.dead && e.brokenTimer > 0 && e.position.distanceTo(player.position) <= 4.5) {
         if (this.tryFinisher(e)) return;
       }
     }
@@ -424,7 +442,7 @@ export class CombatSystem {
     }
 
     const rc = player.getActiveRcType();
-    const color = player.faction === 'ghoul' ? (RC_TYPES[rc] || RC_TYPES.rinkaku).color : player.getQuinque().color;
+    const color = player.getCustomEnergyHex?.() ?? (player.faction === 'ghoul' ? (RC_TYPES[rc] || RC_TYPES.rinkaku).color : player.getQuinque().color);
     const cd = player.getAttackCooldown();
 
     player.comboStep = (player.comboStep % 3) + 1;
@@ -475,14 +493,74 @@ export class CombatSystem {
     }
   }
 
+  playerHeavyAttack() {
+    const player = this.getPlayer();
+    if (!player || player.dead || player.attackCooldown > 0.1) return;
+
+    const enemies = this.getEnemies();
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.dead && e.brokenTimer > 0 && e.position.distanceTo(player.position) <= 4.8) {
+        if (this.tryFinisher(e)) return;
+      }
+    }
+
+    player.combatSafeDisableTimer = 4.0;
+    if (!player.weaponDeployed) {
+      player.weaponDeployed = true;
+      player.rig.setWeaponDeployed(true);
+      this.audio?.playDeploy(player.faction);
+    }
+
+    const rc = player.getActiveRcType();
+    const color = player.getCustomEnergyHex?.() ?? 0xffb703;
+    player.comboStep = 3;
+    player.comboResetTimer = 0.95;
+    player.attackCooldown = player.getAttackCooldown() * 1.45;
+    player.attackAnimTimer = 0.42;
+
+    const target = this._findAimTarget(player, 14);
+    if (target) {
+      player.yaw = Math.atan2(target.position.x - player.position.x, target.position.z - player.position.z);
+    }
+    const fwd = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+    const heavyMult = player.hasPerk?.('kirici') ? 2.22 : 1.85;
+    const dmg = Math.round(player.getAttackDamage(false) * heavyMult);
+
+    player.position.addScaledVector(fwd, 1.35);
+    if (this.collision) {
+      this.collision.resolveCircle(player.position, player.radius);
+      player.position.y = this.collision.getGroundHeight(player.position.x, player.position.z, player.position.y);
+    }
+    player.rig.root.position.copy(player.position);
+
+    this.audio?.playSlash(3);
+    this.spawnSlashArc(player.position, player.yaw, 0xffd166, (player.getAttackRange() + 1.0) * 0.85, true);
+    this.spawnRing(player.position, color, 3.6);
+    const range = Math.min(8.0, player.getAttackRange() + 1.1);
+    this._hitEnemiesInArc(player, fwd, range, -0.25, dmg, rc, 6.2, {
+      isHeavy: true,
+      poiseBonus: 48,
+      allowStagger: true,
+      sparkColor: 0xffd166,
+    });
+    this._checkPropsAndCivilians(player, fwd.x, fwd.z, range, -0.25);
+    this.cameraCtrl?.addShake(0.28);
+    this.hooks.onHaptic?.(28);
+  }
+
   playerSkill() {
     const player = this.getPlayer();
     if (!player || player.dead || player.skillCooldown > 0) return;
-    if (player.faction === 'ccg' && player.stamina < 22) {
+    const isOverdrive = (player.resonance || 0) >= 100;
+    if (!isOverdrive && player.faction === 'ccg' && player.stamina < 22) {
       this.ui?.toast('Yetersiz dayanıklılık.');
       return;
     }
-    if (player.faction === 'ccg') player.stamina -= 22;
+    if (!isOverdrive && player.faction === 'ccg') player.stamina -= 22;
+    if (isOverdrive) {
+      player.consumeOverdrive?.(this, this.ui, this.audio);
+    }
 
     player.combatSafeDisableTimer = 4.0;
 
@@ -492,7 +570,7 @@ export class CombatSystem {
     }
 
     const rc = player.getActiveRcType();
-    const color = player.faction === 'ghoul' ? (RC_TYPES[rc] || RC_TYPES.rinkaku).color : player.getQuinque().color;
+    const color = player.getCustomEnergyHex?.() ?? (player.faction === 'ghoul' ? (RC_TYPES[rc] || RC_TYPES.rinkaku).color : player.getQuinque().color);
     player.skillCooldown = player.getSkillCooldownMax();
     player.attackAnimTimer = 0.4;
 
@@ -501,7 +579,7 @@ export class CombatSystem {
       player.yaw = Math.atan2(target.position.x - player.position.x, target.position.z - player.position.z);
     }
     const fwd = new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw));
-    const dmg = player.getAttackDamage(true);
+    const dmg = Math.round(player.getAttackDamage(true) * (isOverdrive ? 1.45 : 1.0));
 
     if (rc === 'ukaku') {
       this.audio?.playShoot();
@@ -623,15 +701,18 @@ export class CombatSystem {
     player.stats.parries = (player.stats.parries || 0) + 1;
     if (player.stats.parries >= 5) this.hooks.onAchievement?.('parry_master');
 
+    player.addResonance?.(30);
     if (enemy && !enemy.dead) {
-      if (enemy.isBoss) {
-        if (enemy.takePoiseDamage(55)) {
+      if (enemy.hasPoise) {
+        const pDmg = Math.round(55 * (player.hasPerk?.('kirici') ? 1.4 : 1.0));
+        if (enemy.takePoiseDamage(pDmg)) {
+          player.addResonance?.(20);
           this.audio?.playGuardBreak?.();
           this.spawnRing(enemy.position, 0xffd166, 6.0);
           this.spawnFloatingText(enemy.position, 'DURUŞ KIRILDI!', 'crit');
-          this.ui?.toast('Boss duruşu kırıldı! Yaklaş ve BİTİRİCİ vur!');
+          this.ui?.toast(enemy.isBoss ? 'Boss duruşu kırıldı! Yaklaş ve BİTİRİCİ vur!' : `${enemy.name} duruşu kırıldı! BİTİRİCİ vur!`);
         } else {
-          enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.75);
+          enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.85);
         }
       } else {
         enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.75);
@@ -650,7 +731,7 @@ export class CombatSystem {
     this.cameraCtrl?.addShake(0.22);
   }
 
-  resolveEnemyMelee(enemy, radius, dmg, isAoe) {
+  resolveEnemyMelee(enemy, radius, dmg, isAoe, isUnblockable = false) {
     const player = this.getPlayer();
     const fwdX = Math.sin(enemy.yaw);
     const fwdZ = Math.cos(enemy.yaw);
@@ -662,9 +743,13 @@ export class CombatSystem {
       const dz = player.position.z - enemy.position.z;
       const d = Math.hypot(dx, dz);
       if (d <= radius + player.radius && dy <= 2.8 && (isAoe || d < 1.8 || (dx / d) * fwdX + (dz / d) * fwdZ > 0.05)) {
-        if (player.parryTimer > 0) {
+        if (player.parryTimer > 0 && !(isUnblockable || isAoe)) {
           this._triggerParry(player, enemy);
         } else {
+          if (player.parryTimer > 0 && (isUnblockable || isAoe)) {
+            player.parryTimer = 0;
+            this.spawnFloatingText(player.position, 'KAÇIN!', 'player-hit');
+          }
           player.takeDamage(dmg, enemy.rc, this, this.ui, this.audio, this.cameraCtrl);
         }
       }
@@ -705,9 +790,13 @@ export class CombatSystem {
       }
       this.hooks.onAchievement?.('first_kill');
 
+      if (player.hasPerk?.('sifon') && !player.dead) {
+        player.hp = Math.min(player.maxHp, player.hp + 10);
+      }
       if (player.faction === 'ghoul') {
+        const feralMult = player.getMoralityState?.().id === 'feral' ? 1.15 : 1.0;
         const baseRc = enemy.isBoss ? (BOSS_DEFS[enemy.bossId]?.rewardRc || 240) : (enemy.rank === 'A' ? 58 : 38);
-        const rcVal = Math.round(baseRc * bm * chiRc);
+        const rcVal = Math.round(baseRc * bm * chiRc * feralMult);
         this.spawnPickup(enemy.position, 'rc', rcVal, null, 0xff1e42);
       } else if (enemy.faction === 'ghoul') {
         const baseBud = enemy.isBoss ? (BOSS_DEFS[enemy.bossId]?.rewardBudget || 240) : (enemy.rank === 'A' ? 52 : 34);

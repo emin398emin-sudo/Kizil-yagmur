@@ -15,6 +15,11 @@ function migrateSlot(faction, slot) {
   if (!Array.isArray(p.achievements)) p.achievements = [];
   if (typeof p.threatScore !== 'number') p.threatScore = 0;
   if (typeof p.morality !== 'number') p.morality = 0;
+  if (typeof p.armorPrimary !== 'number') p.armorPrimary = null;
+  if (typeof p.armorEnergy !== 'number') p.armorEnergy = null;
+  if (typeof p.skillPoints !== 'number') p.skillPoints = 0;
+  if (!Array.isArray(p.perks)) p.perks = [];
+  if (!Array.isArray(p.capturedSectors)) p.capturedSectors = [];
   p.stats = {
     kills: 0,
     bosses: 0,
@@ -35,7 +40,7 @@ function migrateSlot(faction, slot) {
   }
 
   return {
-    version: 3,
+    version: 3.2,
     player: p,
     quest: q,
     updatedAt: slot.updatedAt || Date.now(),
@@ -95,7 +100,7 @@ export class SaveSystem {
 
   saveSlot(faction, playerData, questData) {
     this.data[faction] = {
-      version: 3,
+      version: 3.2,
       player: playerData,
       quest: questData,
       updatedAt: Date.now(),
@@ -111,7 +116,7 @@ export class SaveSystem {
   exportSave() {
     return JSON.stringify({
       app: 'tg_20bolge',
-      version: 3,
+      version: 3.2,
       exportedAt: Date.now(),
       data: this.data,
     });

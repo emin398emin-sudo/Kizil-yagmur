@@ -3,9 +3,9 @@ import * as THREE from '../three.js';
 const RIPPLE_COUNT = 16;
 
 export const WEATHER_MODES = {
-  drizzle: { id: 'drizzle', label: 'Hafif Yağmur', rainOpacity: 0.24, speedMult: 0.78, color: 0x8eb8e8, windX: -1.8, fogColor: 0x0b101d },
-  storm: { id: 'storm', label: 'Sağanak', rainOpacity: 0.42, speedMult: 1.18, color: 0x9bc4f2, windX: -4.2, fogColor: 0x0a0f1c },
-  blood_moon: { id: 'blood_moon', label: 'Kanlı Ay (+%35)', rainOpacity: 0.48, speedMult: 1.24, color: 0xff5a7a, windX: -4.6, fogColor: 0x220814 },
+  drizzle: { id: 'drizzle', label: 'Hafif Yağmur', rainOpacity: 0.28, speedMult: 0.78, color: 0xc4e0ff, windX: -1.6, fogColor: 0x253452 },
+  storm: { id: 'storm', label: 'Sağanak', rainOpacity: 0.44, speedMult: 1.16, color: 0xb8d8ff, windX: -4.0, fogColor: 0x1f2d49 },
+  blood_moon: { id: 'blood_moon', label: 'Kanlı Ay (+%35)', rainOpacity: 0.48, speedMult: 1.24, color: 0xff6b8a, windX: -4.4, fogColor: 0x3a1829 },
 };
 
 export class WeatherSystem {
@@ -25,9 +25,9 @@ export class WeatherSystem {
     this._dummy = new THREE.Object3D();
 
     this.indoors = false;
-    this.mode = 'storm';
-    this.modeTimer = 95 + Math.random() * 45;
-    this.lightningTimer = 14 + Math.random() * 14;
+    this.mode = 'drizzle';
+    this.modeTimer = 105 + Math.random() * 45;
+    this.lightningTimer = 16 + Math.random() * 16;
     this.lightningFlash = 0;
     this.thunderDelay = -1;
 
@@ -39,7 +39,7 @@ export class WeatherSystem {
   }
 
   getModeInfo() {
-    return WEATHER_MODES[this.mode] || WEATHER_MODES.storm;
+    return WEATHER_MODES[this.mode] || WEATHER_MODES.drizzle;
   }
 
   setMode(modeId) {
@@ -51,7 +51,7 @@ export class WeatherSystem {
       this.rainLines.material.opacity = info.rainOpacity;
     }
     if (this.rippleMesh) {
-      this.rippleMesh.material.color.setHex(modeId === 'blood_moon' ? 0xff6b88 : 0x99ccff);
+      this.rippleMesh.material.color.setHex(modeId === 'blood_moon' ? 0xff7b98 : 0xbce0ff);
     }
   }
 
@@ -98,14 +98,13 @@ export class WeatherSystem {
       this.scene.add(this.rainLines);
     }
 
-    // Tek InstancedMesh ile 16 su damlası halkası (-15 draw call!)
     if (this.ripplesEnabled && !this.rippleMesh) {
       const rGeo = new THREE.RingGeometry(0.08, 0.14, 12);
       rGeo.rotateX(-Math.PI / 2);
       const rMat = new THREE.MeshBasicMaterial({
-        color: this.mode === 'blood_moon' ? 0xff6b88 : 0x99ccff,
+        color: this.mode === 'blood_moon' ? 0xff7b98 : 0xbce0ff,
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.34,
         depthWrite: false,
       });
       this.rippleMesh = new THREE.InstancedMesh(rGeo, rMat, RIPPLE_COUNT);
@@ -153,21 +152,20 @@ export class WeatherSystem {
 
   update(dt, centerPos, ambientLight, collision = null, onModeChange = null) {
     if (this.indoors) {
-      if (ambientLight && ambientLight.intensity !== 0.82) ambientLight.intensity = 0.82;
+      if (ambientLight && ambientLight.intensity !== 1.25) ambientLight.intensity = 1.25;
       return;
     }
 
-    // Dinamik hava döngüsü
     this.modeTimer -= dt;
     if (this.modeTimer <= 0) {
       const r = Math.random();
       const next = this.mode === 'blood_moon'
-        ? 'storm'
-        : r < 0.22 ? 'blood_moon' : r < 0.58 ? 'storm' : 'drizzle';
-      this.modeTimer = next === 'blood_moon' ? 65 : 85 + Math.random() * 50;
+        ? 'drizzle'
+        : r < 0.22 ? 'blood_moon' : r < 0.52 ? 'storm' : 'drizzle';
+      this.modeTimer = next === 'blood_moon' ? 65 : 90 + Math.random() * 50;
       if (next !== this.mode) {
         this.setMode(next);
-        if (onModeChange) onModeChange(next);
+        if (onModeChange) onModeChange(this.getModeInfo());
       }
     }
 
@@ -187,7 +185,6 @@ export class WeatherSystem {
       let y = this.positions[idx + 1] - this.speeds[i] * info.speedMult * dt;
       let z = this.positions[idx + 2] + wz;
       if (y < 0) y = ((y % this.height) + this.height) % this.height;
-      // Gerçek modulo sarmalama (ışınlanma sonrası tüm damlalar anında çevrede!)
       x = (((x - minX) % area) + area) % area + minX;
       z = (((z - minZ) % area) + area) % area + minZ;
       this._setDrop(i, x, y, z);
@@ -228,23 +225,22 @@ export class WeatherSystem {
       this.rippleMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // Şimşek ve gecikmeli gök gürültüsü
     if (this.mode !== 'drizzle') {
       this.lightningTimer -= dt;
       if (this.lightningTimer <= 0) {
-        this.lightningFlash = 0.3;
+        this.lightningFlash = 0.28;
         this.thunderDelay = 0.85 + Math.random() * 1.1;
-        this.lightningTimer = (this.mode === 'blood_moon' ? 11 : 17) + Math.random() * 18;
+        this.lightningTimer = (this.mode === 'blood_moon' ? 12 : 18) + Math.random() * 18;
       }
     }
     if (this.thunderDelay >= 0) {
       this.thunderDelay -= dt;
       if (this.thunderDelay < 0 && this.onThunder) this.onThunder();
     }
-    const baseInt = this.mode === 'blood_moon' ? 0.92 : 1.0;
+    const baseInt = this.mode === 'blood_moon' ? 1.35 : 1.55;
     if (this.lightningFlash > 0) {
       this.lightningFlash = Math.max(0, this.lightningFlash - dt);
-      if (ambientLight) ambientLight.intensity = baseInt + Math.abs(Math.sin(this.lightningFlash * 36)) * 1.15;
+      if (ambientLight) ambientLight.intensity = baseInt + Math.abs(Math.sin(this.lightningFlash * 36)) * 0.95;
     } else if (ambientLight && ambientLight.intensity !== baseInt) {
       ambientLight.intensity = baseInt;
     }
