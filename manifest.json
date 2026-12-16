@@ -1,0 +1,20 @@
+{
+  "name": "20. Bölge: Kızıl Yağmur",
+  "short_name": "20. Bölge",
+  "description": "Tokyo Ghoul temalı, Türkçe, tarayıcı tabanlı 3D TPS Açık Dünya Aksiyon-RPG (v3.0).",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#080b12",
+  "theme_color": "#080b12",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+// Three.js otomatik yedekli CDN yükleyici (jsDelivr -> unpkg).
+// Eski importmap uyumsuzluklarını önler ve tek noktadan yerele alınabilir.
+let mod;
+try {
+  mod = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js');
+} catch {
+  mod = await import('https://unpkg.com/three@0.170.0/build/three.module.min.js');
+}
+
+export const {
+  ACESFilmicToneMapping,
+  AdditiveBlending,
+  AmbientLight,
+  BackSide,
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  CanvasTexture,
+  CapsuleGeometry,
+  CircleGeometry,
+  Color,
+  ConeGeometry,
+  CylinderGeometry,
+  DataTexture,
+  DirectionalLight,
+  DodecahedronGeometry,
+  DoubleSide,
+  EdgesGeometry,
+  Float32BufferAttribute,
+  FogExp2,
+  Group,
+  HemisphereLight,
+  InstancedMesh,
+  LineBasicMaterial,
+  LineSegments,
+  LinearFilter,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshToonMaterial,
+  NearestFilter,
+  Object3D,
+  OctahedronGeometry,
+  PCFSoftShadowMap,
+  PerspectiveCamera,
+  PlaneGeometry,
+  PointLight,
+  Quaternion,
+  RepeatWrapping,
+  RGBAFormat,
+  RingGeometry,
+  Scene,
+  SphereGeometry,
+  Sprite,
+  SpriteMaterial,
+  SRGBColorSpace,
+  TorusGeometry,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} = mod;

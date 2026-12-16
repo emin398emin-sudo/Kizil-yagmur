@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#080b12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="20. Bölge" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>20. Bölge: Kızıl Yağmur</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body class="faction-ghoul btn-md">
+  <canvas id="game-canvas" aria-label="20. Bölge 3D Oyun Alanı"></canvas>
+
+  <div id="fx-vignette" class="fx-layer"></div>
+  <div id="fx-damage" class="fx-layer"></div>
+  <div id="fx-mode" class="fx-layer"></div>
+  <div id="fx-slowmo" class="fx-layer"></div>
+  <div id="fx-hitmarker" class="fx-hitmarker"></div>
+
+  <div id="world-overlay"></div>
+
+  <!-- Yükleme Ekranı -->
+  <div id="loading-screen" class="screen active">
+    <div class="loading-box">
+      <img src="./assets/icon.svg" alt="" class="loading-icon" />
+      <h1 class="brand-title">20. BÖLGE</h1>
+      <p class="brand-sub">KIZIL YAĞMUR • v3.0</p>
+      <div class="loading-bar"><div id="loading-fill"></div></div>
+      <p id="loading-text" class="muted">20. Bölge sokakları yükleniyor...</p>
+    </div>
+  </div>
+
+  <!-- Hata Ekranı -->
+  <div id="error-screen" class="screen">
+    <div class="modal-card compact">
+      <h2>Başlatma Hatası</h2>
+      <p id="error-message">Oyun yüklenirken bir sorun oluştu.</p>
+      <p class="muted small">İpucu: Oyunu doğrudan dosya olarak değil, GitHub Pages (HTTPS) üzerinden ve ilk açılışta aktif internetle açın.</p>
+      <button class="btn primary" onclick="location.reload()">Yeniden Dene</button>
+    </div>
+  </div>
+
+  <!-- Dikey Ekran Uyarısı -->
+  <div id="portrait-guard">
+    <div class="portrait-card">
+      <div class="rotate-phone"></div>
+      <h2>Ekranı Yatay Çevir</h2>
+      <p>20. Bölge, telefon ve tabletlerde 16:9 yatay ekran için tasarlanmıştır.</p>
+    </div>
+  </div>
+
+  <!-- Ana Menü -->
+  <div id="menu-screen" class="screen">
+    <div class="menu-layout">
+      <div class="menu-header">
+        <div>
+          <span class="tag-pill">TOKYO • 20. BÖLGE • v3.0</span>
+          <h1 class="brand-title large">20. BÖLGE <span class="accent-text">KIZIL YAĞMUR</span></h1>
+          <p class="menu-lead">Yağmurlu gecede tarafını seç; 2. Perde Yeraltı Metrosu ve Kızıl Kule seni bekliyor.</p>
+        </div>
+        <button id="menu-fs-btn" class="icon-btn" title="Tam Ekran">⛶</button>
+      </div>
+
+      <div class="faction-grid">
+        <section class="faction-card ghoul" data-faction="ghoul">
+          <div class="faction-head">
+            <h2>GHOUL</h2>
+            <span class="badge crimson">ANTEIKU</span>
+          </div>
+          <p class="faction-desc">RC Hücresi, Chimera ikincil RC ve Açlık mekaniği. Kagune'ni 3 evrede büyüt, Tam Kakuja'yı uyandır, kıyafet ve maskeni özelleştir.</p>
+          <div class="rc-picker" id="rc-picker">
+            <button class="rc-btn active" data-rc="rinkaku"><strong>Rinkaku</strong><span>Dokunaç • Yüksek Hasar</span></button>
+            <button class="rc-btn" data-rc="ukaku"><strong>Ukaku</strong><span>Kanat • Hızlı &amp; Menzilli</span></button>
+            <button class="rc-btn" data-rc="koukaku"><strong>Koukaku</strong><span>Zırh • Ağır &amp; Dayanıklı</span></button>
+            <button class="rc-btn" data-rc="bikaku"><strong>Bikaku</strong><span>Kuyruk • Dengeli &amp; Geniş</span></button>
+          </div>
+          <div class="faction-actions">
+            <button id="start-ghoul-btn" class="btn crimson full">Ghoul Olarak Başla</button>
+            <button id="continue-ghoul-btn" class="btn ghost full hidden">Devam Et</button>
+          </div>
+        </section>
+
+        <section class="faction-card ccg" data-faction="ccg">
+          <div class="faction-head">
+            <h2>CCG DEDEKTİFİ</h2>
+            <span class="badge cyan">20. BÖLGE ŞUBESİ</span>
+          </div>
+          <p class="faction-desc">8 Quinque, modül çipleri, CRc gaz bombası, duvar arkası RC Tarayıcı ve Arata II zırhıyla 20. Bölge'yi savun.</p>
+          <ul class="perk-list">
+            <li>Savuşturma, boss duruş kırma ve sinematik Bitirici saldırılar</li>
+            <li>10 bölümlük hikâye (1. &amp; 2. Perde Metro) + Kızıl Kule dalgaları</li>
+            <li>RC Üstünlüğü: <span>Ukaku &gt; Bikaku &gt; Rinkaku &gt; Koukaku</span></li>
+          </ul>
+          <div class="faction-actions">
+            <button id="start-ccg-btn" class="btn cyan full">CCG Olarak Başla</button>
+            <button id="continue-ccg-btn" class="btn ghost full hidden">Devam Et</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Oyun İçi HUD -->
+  <div id="hud-screen" class="screen">
+    <div class="hud-top-left">
+      <div class="status-meta">
+        <span id="hud-faction-badge" class="badge crimson">GHOUL</span>
+        <span id="hud-level" class="lvl-pill">SV. 1</span>
+        <span id="hud-threat" class="threat-pill" title="Tehdit / Rütbe">C</span>
+        <span id="hud-weapon-pill" class="weapon-pill">Rinkaku • I</span>
+      </div>
+
+      <div class="bar-row">
+        <span class="bar-label">CAN</span>
+        <div class="bar-track"><div id="bar-hp" class="bar-fill hp"></div></div>
+        <span id="val-hp" class="bar-val">120/120</span>
+      </div>
+      <div class="bar-row">
+        <span id="lbl-res" class="bar-label">RC</span>
+        <div class="bar-track"><div id="bar-res" class="bar-fill rc"></div></div>
+        <span id="val-res" class="bar-val">120/160</span>
+      </div>
+      <div class="bar-row" id="row-sub">
+        <span id="lbl-sub" class="bar-label">AÇLIK</span>
+        <div class="bar-track"><div id="bar-sub" class="bar-fill hunger"></div></div>
+        <span id="val-sub" class="bar-val">%100</span>
+      </div>
+      <div class="bar-row hidden" id="row-sanity">
+        <span class="bar-label warn-text">KONTROL</span>
+        <div class="bar-track"><div id="bar-sanity" class="bar-fill sanity"></div></div>
+        <span id="val-sanity" class="bar-val">%100</span>
+      </div>
+      <div class="xp-track"><div id="bar-xp" class="xp-fill"></div></div>
+
+      <div id="hud-currency" class="currency-strip"></div>
+    </div>
+
+    <div class="hud-top-center">
+      <div class="center-pills">
+        <div id="quest-tracker" class="quest-pill">
+          <span class="q-dot"></span>
+          <span id="quest-text">Görev yükleniyor...</span>
+          <span id="quest-dist" class="q-dist"></span>
+        </div>
+        <div id="hud-weather" class="weather-pill">Sağanak</div>
+      </div>
+      <div id="raid-banner" class="raid-banner hidden">BASKIN</div>
+      <div id="tower-hud" class="tower-hud hidden">KIZIL KULE • DALGA 1</div>
+      <div id="area-banner" class="area-banner"></div>
+      <div id="boss-hud" class="boss-hud hidden">
+        <div class="boss-head">
+          <span id="boss-rank" class="badge crimson">SS</span>
+          <span id="boss-name">Boss</span>
+          <span id="boss-phase" class="badge amber hidden">FAZ II</span>
+          <span id="boss-rc" class="muted small">Rinkaku</span>
+        </div>
+        <div class="boss-track"><div id="boss-hp" class="boss-fill"></div></div>
+        <div class="boss-poise-track"><div id="boss-poise" class="boss-poise-fill"></div></div>
+        <div id="boss-finisher-hint" class="boss-finisher-hint hidden">DURUŞ KIRILDI — YAKLAŞ VE BİTİRİCİ VUR!</div>
+      </div>
+    </div>
+
+    <div class="hud-top-right">
+      <div class="hud-tools">
+        <button id="btn-lock" class="tool-btn" title="Hedef Kilidi (T)">◎</button>
+        <button id="btn-map" class="tool-btn" title="Harita (M)">⌘</button>
+        <button id="btn-quests" class="tool-btn" title="Görevler">!</button>
+        <button id="btn-settings" class="tool-btn" title="Ayarlar (P)">⚙</button>
+        <button id="btn-fullscreen" class="tool-btn" title="Tam Ekran">⛶</button>
+      </div>
+      <div class="minimap-col">
+        <div id="minimap-wrap" class="minimap-wrap" title="Haritayı Aç (M)">
+          <canvas id="minimap-canvas" width="160" height="160"></canvas>
+          <span class="compass-n">K</span>
+        </div>
+        <div id="combo-hud" class="combo-hud hidden">
+          <div class="combo-num" id="combo-num">0x</div>
+          <div class="combo-lbl" id="combo-lbl">KOMBO</div>
+          <div class="combo-track"><div class="combo-fill" id="combo-fill"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <button id="btn-interact" class="interact-btn hidden">
+      <span class="interact-key">E</span>
+      <span id="interact-label">Anteiku'ya Gir</span>
+    </button>
+
+    <div id="joystick-zone">
+      <div id="joystick-base">
+        <div id="joystick-knob"></div>
+      </div>
+    </div>
+
+    <div id="camera-zone"></div>
+
+    <div id="action-cluster">
+      <button id="act-scan" class="act-btn tiny-btn scan-btn hidden" data-action="scan">
+        <span class="act-title">TARA</span>
+        <span class="cd-overlay" id="cd-scan"></span>
+      </button>
+      <button id="act-ally" class="act-btn tiny-btn ally-btn" data-action="ally">
+        <span class="act-title">ORTAK</span>
+        <span class="cd-overlay" id="cd-ally"></span>
+      </button>
+      <button id="act-gadget" class="act-btn small-btn gadget-btn hidden" data-action="gadget">
+        <span class="act-title">GAZ</span>
+        <span class="act-sub">CRc</span>
+        <span class="cd-overlay" id="cd-gadget"></span>
+      </button>
+      <button id="act-mode" class="act-btn small-btn" data-action="mode">
+        <span class="act-title" id="act-mode-lbl">AÇ</span>
+      </button>
+      <button id="act-heal" class="act-btn small-btn" data-action="heal">
+        <span class="act-title">İYİLEŞ</span>
+        <span class="act-sub" id="act-heal-sub">25 RC</span>
+      </button>
+      <button id="act-parry" class="act-btn small-btn parry-btn" data-action="parry">
+        <span class="act-title">SAVUŞ</span>
+        <span class="cd-overlay" id="cd-parry"></span>
+      </button>
+      <button id="act-ult" class="act-btn med-btn ult-btn" data-action="ult">
+        <span class="act-title" id="act-ult-lbl">KAKUJA</span>
+        <span class="cd-overlay" id="cd-ult"></span>
+      </button>
+      <button id="act-skill" class="act-btn med-btn" data-action="skill">
+        <span class="act-title">BECERİ</span>
+        <span class="cd-overlay" id="cd-skill"></span>
+      </button>
+      <button id="act-dash" class="act-btn med-btn" data-action="dash">
+        <span class="act-title">ATIL</span>
+        <span class="cd-overlay" id="cd-dash"></span>
+      </button>
+      <button id="act-attack" class="act-btn big-btn" data-action="attack">
+        <span class="act-title">SALDIR</span>
+      </button>
+    </div>
+
+    <div id="layout-edit-bar" class="floating-bar hidden">
+      <span>Butonları sürükleyerek taşı</span>
+      <button id="layout-reset-btn" class="btn ghost small-pill">Sıfırla</button>
+      <button id="layout-done-btn" class="btn primary small-pill">Tamam</button>
+    </div>
+  </div>
+
+  <!-- Fotoğraf Modu Çubuğu -->
+  <div id="photo-bar" class="floating-bar hidden">
+    <span>Fotoğraf Modu</span>
+    <button id="photo-zoom-in" class="btn ghost small-pill">+</button>
+    <button id="photo-zoom-out" class="btn ghost small-pill">−</button>
+    <button id="photo-exit-btn" class="btn primary small-pill">Çık</button>
+  </div>
+
+  <!-- Diyalog -->
+  <div id="dialogue-screen" class="screen overlay-dim">
+    <div class="dialogue-box">
+      <div class="dialogue-portrait" id="dlg-portrait">K</div>
+      <div class="dialogue-body">
+        <div class="dialogue-head">
+          <h3 id="dlg-speaker">Müdür Kenji</h3>
+          <span id="dlg-role" class="muted small">Anteiku</span>
+        </div>
+        <p id="dlg-text"></p>
+        <div class="dialogue-foot">
+          <span id="dlg-step" class="muted small">1 / 2</span>
+          <button id="dlg-next-btn" class="btn primary">Devam Et</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Üs / Laboratuvar Modalı -->
+  <div id="base-screen" class="screen overlay-dim">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="base-title">ANTEIKU</h2>
+          <p id="base-subtitle" class="muted small">Güvenli Bölge • 20. Bölge</p>
+        </div>
+        <div id="base-resources" class="currency-strip"></div>
+        <button id="base-close-btn" class="icon-btn">✕</button>
+      </div>
+      <div id="base-tabs" class="tab-bar"></div>
+      <div class="base-body">
+        <div id="base-content" class="modal-scroll"></div>
+        <aside id="base-preview-pane" class="preview-pane">
+          <canvas id="preview-canvas" width="210" height="280"></canvas>
+          <div class="preview-actions">
+            <button id="prev-toggle-weapon" class="btn ghost small-pill">Silahı Aç/Kapat</button>
+            <button id="prev-toggle-armor" class="btn ghost small-pill">Zırhı Dene</button>
+          </div>
+          <span id="prev-hint" class="muted tiny">Sürükle: Döndür</span>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tam Ekran Harita & Hızlı Seyahat -->
+  <div id="map-screen" class="screen overlay-dim">
+    <div class="modal-card medium">
+      <div class="modal-head">
+        <h2>20. Bölge Haritası</h2>
+        <button id="map-close-btn" class="icon-btn">✕</button>
+      </div>
+      <div class="map-body">
+        <canvas id="fullmap-canvas" width="320" height="320"></canvas>
+        <div class="map-side">
+          <div class="section-divider">Hızlı Seyahat</div>
+          <div id="fast-travel-list" class="ft-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Görevler Modalı -->
+  <div id="quests-screen" class="screen overlay-dim">
+    <div class="modal-card medium">
+      <div class="modal-head">
+        <h2>Görev Günlüğü (10 Bölüm)</h2>
+        <button id="quests-close-btn" class="icon-btn">✕</button>
+      </div>
+      <div id="quests-content" class="modal-scroll"></div>
+    </div>
+  </div>
+
+  <!-- Ayarlar Modalı -->
+  <div id="settings-screen" class="screen overlay-dim">
+    <div class="modal-card medium settings-modal">
+      <div class="modal-head">
+        <h2>Ayarlar</h2>
+        <button id="settings-close-btn" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-scroll">
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>Grafik Kalitesi</span>
+            <select id="set-graphics">
+              <option value="low">Düşük (En Akıcı)</option>
+              <option value="medium">Orta (Önerilen)</option>
+              <option value="high">Yüksek (Gölgeli)</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <span>Kamera Hassasiyeti <strong id="set-sens-val">1.0</strong></span>
+            <input id="set-sens" type="range" min="0.4" max="2.2" step="0.1" value="1.0" />
+          </label>
+          <label class="setting-row">
+            <span>Ses Seviyesi <strong id="set-vol-val">70%</strong></span>
+            <input id="set-vol" type="range" min="0" max="1" step="0.05" value="0.7" />
+          </label>
+          <label class="setting-row">
+            <span>Savaş Gerilim Müziği</span>
+            <input id="set-music" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Dokunmatik Buton Boyutu</span>
+            <select id="set-btn-size">
+              <option value="sm">Küçük</option>
+              <option value="md">Normal</option>
+              <option value="lg">Büyük</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            <span>Otomatik Yumuşak Nişan</span>
+            <input id="set-aim" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Titreşim (Haptik)</span>
+            <input id="set-haptics" type="checkbox" checked />
+          </label>
+        </div>
+
+        <div class="settings-extra-btns">
+          <button id="btn-edit-layout" class="btn ghost small-pill">Butonları Düzenle</button>
+          <button id="btn-reset-layout" class="btn ghost small-pill">Düzeni Sıfırla</button>
+          <button id="btn-photo-mode" class="btn ghost small-pill">Fotoğraf Modu</button>
+        </div>
+
+        <div class="save-io-box">
+          <div class="section-divider">Kayıt Yedekleme (JSON)</div>
+          <textarea id="save-json-input" rows="2" placeholder="Dışa aktarılan kayıt burada görünür veya yedek yapıştır..."></textarea>
+          <div class="settings-extra-btns">
+            <button id="btn-export-save" class="btn ghost small-pill">Dışa Aktar</button>
+            <button id="btn-import-save" class="btn primary small-pill">İçe Aktar</button>
+          </div>
+        </div>
+
+        <div class="controls-hint small muted">
+          WASD (hareket) • Sürükle (kamera) • Çift dokun (sıfırla) • J/Sol Tık (saldır) • K/Sağ Tık (beceri) • L/V (savuş) • Space (atıl) • F (mod) • R (Kakuja/Arata) • Q (iyileş) • C (CRc gazı) • X (tara) • G (ortak) • M (harita) • E (etkileş) • T (kilit)
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btn-to-menu" class="btn ghost">Ana Menüye Dön</button>
+        <button id="btn-reset-save" class="btn danger">Bu Kaydı Sıfırla</button>
+        <button id="btn-resume" class="btn primary">Devam Et</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Yenilgi Ekranı -->
+  <div id="dead-screen" class="screen overlay-dim">
+    <div class="modal-card compact center">
+      <h2 class="accent-text">BİLİNCİNİ KAYBETTİN</h2>
+      <p id="dead-text" class="muted">Ağır yaralandın, ancak üssüne geri çekilmeyi başardın.</p>
+      <button id="btn-respawn" class="btn primary full">Üste Dön ve Devam Et</button>
+    </div>
+  </div>
+
+  <script>
+    window.__showFatalError = function (msg) {
+      var load = document.getElementById('loading-screen');
+      var err = document.getElementById('error-screen');
+      var txt = document.getElementById('error-message');
+      if (load) load.classList.remove('active');
+      if (txt) txt.textContent = msg || 'Beklenmeyen bir hata oluştu.';
+      if (err) err.classList.add('active');
+    };
+    window.addEventListener('error', function (e) {
+      if (document.getElementById('loading-screen')?.classList.contains('active')) {
+        window.__showFatalError(e.message || 'Modüller yüklenemedi.');
+      }
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      if (document.getElementById('loading-screen')?.classList.contains('active')) {
+        window.__showFatalError((e.reason && e.reason.message) || 'Three.js veya oyun modülü yüklenemedi.');
+      }
+    });
+  </script>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
